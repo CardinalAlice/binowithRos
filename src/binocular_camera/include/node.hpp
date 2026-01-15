@@ -24,7 +24,7 @@ public:
         publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("topic_binoCam", 10);
     }
 
-    void publish_ball_info(float t, float x, float y, float z, float vx, float vy, float vz)
+    void publish_ball_info(uint64_t t, float x, float y, float z, float vx, float vy, float vz)
     {
 
         auto binoCam = base_interfaces::msg::Forprediction();
@@ -35,7 +35,7 @@ public:
         binoCam.vx = vx;
         binoCam.vy = vy;
         binoCam.vz = vz;
-        RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%.2f, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
+        RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
                     binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
         publisher_ -> publish(binoCam);
     }

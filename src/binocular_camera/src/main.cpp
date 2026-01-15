@@ -55,6 +55,14 @@ ThreadChannel<DataInThreads> recognize_depth;
 ThreadChannel<DataInThreads> publishwithROS;
 std::shared_ptr<BinocularCameraNode> node;
 
+struct prevData{
+    uint64_t timestamp;
+    float x;
+    float y;
+    float z;
+};
+prevData prev_data = {0, 0 , 0, 0};
+
 void sigint_handler(int signum)
 {
     std::cout << "Received SIGINT signal (" << signum << ")" << std::endl;
@@ -81,6 +89,9 @@ void bi_update(DataInThreads& data)
     mvcamera.frame_update();
     data.left_src = mvcamera.get_frame_l();
     data.right_src = mvcamera.get_frame_r();
+    data.left_timestamp = mvcamera.timestamps[1];
+    data.right_timestamp = mvcamera.timestamps[0];
+    // std::cout << "Update:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
     // get_time(data);
     if (data.left_src.empty() || data.right_src.empty()) {
         std::cout << "[Warning] 2个摄像机未成功连接!!!" << std::endl;
@@ -148,7 +159,17 @@ void bi_depth(DataInThreads& data)
 void bi_publish(DataInThreads& data)
 {
     //  std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    node->publish_ball_info(data.left_timestamp, data.x, data.y, data.z, 0, 0, 0);
+    // std::cout << "Publish:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
+    float v_x = (data.x - prev_data.x) / (data.left_timestamp - prev_data.timestamp);
+    float v_y = (data.y - prev_data.y) / (data.left_timestamp - prev_data.timestamp);
+    float v_z = (data.z - prev_data.z) / (data.left_timestamp - prev_data.timestamp);
+
+    node->publish_ball_info(data.left_timestamp , data.x, data.y, data.z, v_x, v_y, v_z);
+
+    prev_data.timestamp = data.left_timestamp;
+    prev_data.x = data.x;
+    prev_data.y = data.y;
+    prev_data.z = data.z;
 }
 
 int main(int argc, char* argv[])
@@ -204,6 +225,7 @@ int main(int argc, char* argv[])
     // pclose(pipe666);
 
     //关闭ROS2
+    node.reset();
     rclcpp::shutdown();
     return 0;
 }
