@@ -63,6 +63,8 @@ struct prevData{
 };
 prevData prev_data = {0, 0 , 0, 0};
 
+Recorder recorder6("ball_speed");
+
 void sigint_handler(int signum)
 {
     std::cout << "Received SIGINT signal (" << signum << ")" << std::endl;
@@ -89,8 +91,8 @@ void bi_update(DataInThreads& data)
     mvcamera.frame_update();
     data.left_src = mvcamera.get_frame_l();
     data.right_src = mvcamera.get_frame_r();
-    data.left_timestamp = mvcamera.timestamps[1];
-    data.right_timestamp = mvcamera.timestamps[0];
+    data.left_timestamp = mvcamera.timestamps[0] / 1000;
+    data.right_timestamp = mvcamera.timestamps[1] / 1000;
     // std::cout << "Update:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
     // get_time(data);
     if (data.left_src.empty() || data.right_src.empty()) {
@@ -156,20 +158,42 @@ void bi_depth(DataInThreads& data)
     // }
 }
 
-void bi_publish(DataInThreads& data)
-{
-    //  std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    // std::cout << "Publish:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
-    float v_x = (data.x - prev_data.x) / (data.left_timestamp - prev_data.timestamp);
-    float v_y = (data.y - prev_data.y) / (data.left_timestamp - prev_data.timestamp);
-    float v_z = (data.z - prev_data.z) / (data.left_timestamp - prev_data.timestamp);
+void bi_publish(DataInThreads& data){
+    if (data.z > 0) {
+        // std::cout << "Publish:" << "(" << prev_data.timestamp << "," << data.left_timestamp << "," << data.right_timestamp
+        //     << ")" << std::endl;
+        //  std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        // std::cout << "Publish:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
+        float v_x = (data.x - prev_data.x) / (data.left_timestamp - prev_data.timestamp);
+        float v_y = (data.y - prev_data.y) / (data.left_timestamp - prev_data.timestamp);
+        float v_z = (data.z - prev_data.z) / (data.left_timestamp - prev_data.timestamp);
 
-    node->publish_ball_info(data.left_timestamp , data.x, data.y, data.z, v_x, v_y, v_z);
+        node->publish_ball_info(data.left_timestamp , data.x, data.y, data.z, v_x, v_y, v_z);
 
-    prev_data.timestamp = data.left_timestamp;
-    prev_data.x = data.x;
-    prev_data.y = data.y;
-    prev_data.z = data.z;
+        prev_data.timestamp = data.left_timestamp;
+        prev_data.x = data.x;
+        prev_data.y = data.y;
+        prev_data.z = data.z;
+        recorder6.PushToRecord(data.left_timestamp,"timestamp");
+        recorder6.PushToRecord(data.x,"x");
+        recorder6.PushToRecord(data.y,"y");
+        recorder6.PushToRecord(data.z,"z");
+        recorder6.PushToRecord(v_x,"vx");
+        recorder6.PushToRecord(v_y,"vy");
+        recorder6.PushToRecord(v_z,"vz");
+        recorder6.PrintToFile();
+    }
+    else{
+        recorder6.PushToRecord(data.left_timestamp,"timestamp");
+        recorder6.PushToRecord(data.x,"x");
+        recorder6.PushToRecord(data.y,"y");
+        recorder6.PushToRecord(data.z,"z");
+        recorder6.PushToRecord(-1,"vx");
+        recorder6.PushToRecord(-1,"vy");
+        recorder6.PushToRecord(-1,"vz");
+        recorder6.PrintToFile();
+    }
+    
 }
 
 int main(int argc, char* argv[])
