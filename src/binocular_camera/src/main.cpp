@@ -36,8 +36,8 @@
 using namespace std;
         
 atomic<bool> should_exit(false);
-int fps_get=0;
-std::mutex fpsmtx;
+// int fps_get=0;
+// std::mutex fpsmtx;
 
 MindVision mvcamera;
 // ActL515 l515_camera;
@@ -91,8 +91,8 @@ void bi_update(DataInThreads& data)
     mvcamera.frame_update();
     data.left_src = mvcamera.get_frame_l();
     data.right_src = mvcamera.get_frame_r();
-    data.left_timestamp = mvcamera.timestamps[0] / 1000;
-    data.right_timestamp = mvcamera.timestamps[1] / 1000;
+    data.left_timestamp = mvcamera.timestamps[0];
+    data.right_timestamp = mvcamera.timestamps[1];
     // std::cout << "Update:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
     // get_time(data);
     if (data.left_src.empty() || data.right_src.empty()) {
@@ -167,6 +167,7 @@ void bi_publish(DataInThreads& data){
         float v_x = (data.x - prev_data.x) / (data.left_timestamp - prev_data.timestamp);
         float v_y = (data.y - prev_data.y) / (data.left_timestamp - prev_data.timestamp);
         float v_z = (data.z - prev_data.z) / (data.left_timestamp - prev_data.timestamp);
+        int fake_fps = 1000 / ( data.left_timestamp - prev_data.timestamp ) ;
 
         node->publish_ball_info(data.left_timestamp , data.x, data.y, data.z, v_x, v_y, v_z);
 
@@ -181,6 +182,7 @@ void bi_publish(DataInThreads& data){
         recorder6.PushToRecord(v_x,"vx");
         recorder6.PushToRecord(v_y,"vy");
         recorder6.PushToRecord(v_z,"vz");
+        recorder6.PushToRecord(fake_fps,"假装帧率");
         recorder6.PrintToFile();
     }
     else{
