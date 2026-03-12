@@ -45,8 +45,8 @@ private:
 };
 
 class BINO_Subscriber : public rclcpp::Node {
-private:
-    struct LidarData_{
+public:
+    static struct LidarData_{
         float x;
         float y;
         float z;
@@ -54,7 +54,7 @@ private:
         float pitch;
         float yaw;
     };
-public:
+
     BINO_Subscriber()
         : Node("BINO_Subscriber")
         {

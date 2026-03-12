@@ -50,6 +50,8 @@ YOLOv8 *yolov8_right;
 KeyboardHandler keyboard;
 cv::TickMeter tk;
 RateCalculator calculator;
+TransformationCalculator trsnsformation;
+LidarData_ lidardata;
 
 ThreadChannel<DataInThreads> update_preprocess;
 ThreadChannel<DataInThreads> preprocess_recognize;
@@ -58,13 +60,6 @@ ThreadChannel<DataInThreads> publishwithROS;
 std::shared_ptr<BINO_Pubilsher> node_publisher;
 std::shared_ptr<BINO_Subscriber> node_subscriber;
 
-struct prevData{
-    uint64_t timestamp;
-    float x;
-    float y;
-    float z;
-};
-prevData prev_data = {0, 0 , 0, 0};
 
 void sigint_handler(int signum)
 {
@@ -142,6 +137,11 @@ void bi_recognize(DataInThreads& data)
     //  cv::imshow("left_yolo", yolov8_left->res);
     //  cv::imshow("right_yolo", yolov8_right->res);
     // cv::waitKey(1);
+
+    transformation.CoordinateData = LidarPoint(lidardata.x, lidardata.y, lidardata.z, lidardata.yaw, lidardata.t);
+    transformation.addData(data.x, data.y, data.z, data.left_timestamp);
+
+
 }
 
 void bi_publish(DataInThreads& data) {
@@ -195,6 +195,7 @@ int main(int argc, char* argv[])
 
     std::thread subscriberThread = std::thread([&](){
         rclcpp::spin(node_subscriber);
+        node_subscriber->popTimestamp(lidardata)
     });
 
     // if (!pipe666) {
