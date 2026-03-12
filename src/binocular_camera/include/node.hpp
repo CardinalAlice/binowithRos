@@ -36,8 +36,8 @@ public:
         binoCam.vx = vx;
         binoCam.vy = vy;
         binoCam.vz = vz;
-        RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
-                    binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
+        // RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
+        //             binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
         publisher_ -> publish(binoCam);
     }
 private:
@@ -46,13 +46,14 @@ private:
 
 class BINO_Subscriber : public rclcpp::Node {
 public:
-    static struct LidarData_{
+    struct LidarData_{
         float x;
         float y;
         float z;
         float roll;
         float pitch;
         float yaw;
+        uint64_t t;
     };
 
     BINO_Subscriber()
@@ -68,6 +69,7 @@ public:
         std::lock_guard<std::mutex> lock(mtx_);
         if(!coordinates_.empty()){
             LidarData = coordinates_.front();
+            // std::cout << LidarData.x << "," << LidarData.y << "," << LidarData.z << "," << LidarData.roll << "," << LidarData.pitch << "," << LidarData.yaw << "," << LidarData.t << std::endl;
             coordinates_.clear();
             return true;
         }
@@ -81,7 +83,7 @@ private:
     }
     void pushTimestamp(const base_interfaces::msg::LidarData::SharedPtr msg){
         std::lock_guard<std::mutex> lock(mtx_);
-        LidarData_ lidardata = {msg->x, msg->y, msg->z, msg->roll, msg->pitch, msg->yaw};
+        LidarData_ lidardata = {msg->x, msg->y, msg->z, msg->roll, msg->pitch, msg->yaw, msg->t};
         coordinates_.clear();
         coordinates_.push_back(lidardata);
     }

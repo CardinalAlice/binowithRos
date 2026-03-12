@@ -105,6 +105,14 @@ include_directories(
 
 #add_executable(binocular_camera src/frecord.cpp ${SOURCE_LIST})
 
+add_executable(publisher src/timestamp_publisher.cpp)
+ament_target_dependencies(
+  publisher
+  "rclcpp"
+  "std_msgs"
+  "base_interfaces"
+)
+
 add_executable(binocular_camera
         src/main.cpp
         src/actCamera.cpp
@@ -161,6 +169,7 @@ ament_target_dependencies(binocular_camera
 # =========================================
 install(TARGETS
  binocular_camera
+ publisher
  DESTINATION lib/${PROJECT_NAME}
 )
 

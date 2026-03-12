@@ -144,7 +144,7 @@ void MindVision::camera_init(){
 
         // 设置触发模式
         int trigger_mode = 0;
-        CameraSetTriggerMode(hCamera[i], 2);
+        CameraSetTriggerMode(hCamera[i], 1);
         CameraGetTriggerMode(hCamera[i], &trigger_mode);
 
     	// CameraSetExtTrigSignalType(hCamera[i], EXT_TRIG_LEADING_EDGE);
@@ -174,10 +174,10 @@ void MindVision::frame_update(){
     for(int i = 0; i < CAMERA_NUM; i++){
     	int getFailCode = CameraGetImageBuffer(hCamera[i],&sFrameInfo[i],&pbyBuffer[i],1000);
     	if (i == 0) {
-    		std::cout << "右时间戳：" << sFrameInfo[i].uiTimeStamp << "  ";
+    		// std::cout << "右时间戳：" << sFrameInfo[i].uiTimeStamp << "  ";
     	}
     	else {
-    		std::cout << "左时间戳：" << sFrameInfo[i].uiTimeStamp << std::endl;
+    		// std::cout << "左时间戳：" << sFrameInfo[i].uiTimeStamp << std::endl;
     	}
     	if(getFailCode == CAMERA_STATUS_SUCCESS){
 		    // 将获得的相机原始输出图像数据进行处理，叠加饱和度、颜色增益和校正、降噪等处理效果
@@ -287,7 +287,7 @@ void MindVision::resetCamTimestamp(int camIndex) {
 	cv.wait(lock, [this]{return syncSignal;});
 
 	if (CameraRstTimeStamp(hCamera[camIndex]) == 0) {
-	get_time(camIndex);
+	// get_time(camIndex);
 	std::cout << "相机" << camIndex << "初始化完成" << timestamps[camIndex] << std::endl;
 	}
 }

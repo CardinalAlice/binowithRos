@@ -31,6 +31,7 @@
 #include "frecord.hpp"
 #include "autoThread.hpp"
 #include "speed_calculating.hpp"
+#include "coordinate_transformation.hpp"
 
 #define GET_TIME
 
@@ -50,8 +51,7 @@ YOLOv8 *yolov8_right;
 KeyboardHandler keyboard;
 cv::TickMeter tk;
 RateCalculator calculator;
-TransformationCalculator trsnsformation;
-LidarData_ lidardata;
+TransformationCalculator transformation;
 
 ThreadChannel<DataInThreads> update_preprocess;
 ThreadChannel<DataInThreads> preprocess_recognize;
@@ -71,10 +71,6 @@ void sigint_handler(int signum)
     recognize_depth.cond.notify_all();
     publishwithROS.cond.notify_all();
     mvcamera.disableCapture();
-
-    node_subscriber.reset();
-    node_publisher.reset();
-    rclcpp::shutdown();
 }
 
 void get_time(DataInThreads& data)
@@ -89,7 +85,7 @@ void get_time(DataInThreads& data)
 
 void bi_update(DataInThreads& data)
 {
-    // std::call_once(MindVision::captureStartFlag, [](){ mvcamera.startSoftTrigger(); });
+    std::call_once(MindVision::captureStartFlag, [](){ mvcamera.startSoftTrigger(); });
     mvcamera.frame_update();
     data.left_src = mvcamera.get_frame_l();
     data.right_src = mvcamera.get_frame_r();
@@ -138,10 +134,17 @@ void bi_recognize(DataInThreads& data)
     //  cv::imshow("right_yolo", yolov8_right->res);
     // cv::waitKey(1);
 
-    transformation.CoordinateData = LidarPoint(lidardata.x, lidardata.y, lidardata.z, lidardata.yaw, lidardata.t);
-    transformation.addData(data.x, data.y, data.z, data.left_timestamp);
 
-
+    // RCLCPP_INFO(node_subscriber->get_logger(), "[%f, %f, %f, %f, %f, %f, %lu]", 
+    //                 lidardata.x, lidardata.y, lidardata.z, lidardata.roll, lidardata.pitch, lidardata.yaw, lidardata.t);
+    std::cout << "原始_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
+    int szj = transformation.calculateLatestData(data.x, data.y, data.z, 666, data.left_timestamp);
+    data.x=transformation.TransformedData.x;
+    data.y=transformation.TransformedData.y;
+    data.z=transformation.TransformedData.z;
+    data.left_timestamp = transformation.TransformedData.t;
+    std::cout << "新_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
+    // std::cout << szj << std::endl;
 }
 
 void bi_publish(DataInThreads& data) {
@@ -171,7 +174,7 @@ void bi_publish(DataInThreads& data) {
         // calculator.printRecorder(data.left_timestamp, data.x, data.y, data.z, -1, -1, -1, fake_fps);
     // }
 
-    node_publisher->publish_ball_info((data.left_timestamp + data.right_timestamp) / 2, data.x, data.y, data.z, v_x, v_y, v_z);
+    node_publisher->publish_ball_info(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z);
 }
 
 int main(int argc, char* argv[])
@@ -195,7 +198,19 @@ int main(int argc, char* argv[])
 
     std::thread subscriberThread = std::thread([&](){
         rclcpp::spin(node_subscriber);
-        node_subscriber->popTimestamp(lidardata)
+    });
+
+    std::thread subscriberThreadPipe = std::thread([&](){
+        BINO_Subscriber::LidarData_ lidardata;
+        while (rclcpp::ok()) {
+            if (node_subscriber->popTimestamp(lidardata)) {
+                // RCLCPP_INFO(node_subscriber->get_logger(), "[%f, %f, %f, %f, %f, %f, %lu]", 
+                        // lidardata.x, lidardata.y, lidardata.z, lidardata.roll, lidardata.pitch, lidardata.yaw, lidardata.t);
+                transformation.addData(lidardata.x, lidardata.y, lidardata.z, lidardata.t, lidardata.yaw, false);
+                lidardata = {0, 0, 0, 0, 0, 0, 0};
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
     });
 
     // if (!pipe666) {
@@ -219,10 +234,20 @@ int main(int argc, char* argv[])
         }
     }
 
+    rclcpp::shutdown();
+
     if (subscriberThread.joinable())
     {
         subscriberThread.join();
     }
+        if (subscriberThreadPipe.joinable())
+    {
+        subscriberThreadPipe.join();
+    }
+
+    node_subscriber.reset();
+    node_publisher.reset();
+    
     
     //释放资源
     delete yolov8_left;

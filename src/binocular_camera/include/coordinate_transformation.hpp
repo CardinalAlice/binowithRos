@@ -23,7 +23,7 @@ public:
     // 添加新的数据点
     void addData(float x, float y, float z, uint64_t t, float yaw, bool is_volleyball);
     //线形插值计算最新点
-    bool calculateLatestData(float x, float y, float z, float yaw, uint64_t t);
+    int calculateLatestData(float x, float y, float z, float yaw, uint64_t t);
     // 清除所有数据
     void clear();
 
@@ -37,11 +37,12 @@ public:
         float x, y, z, yaw;
         uint64_t t;
         LidarPoint(float x, float y, float z, float yaw, uint64_t t) : x(x), y(y), z(z), yaw(yaw), t(t) {}
-    }
+    };
 
     std::deque<DataPoint> VolleyballdataBuffer;
     std::deque<LidarPoint> CoordinateDataBuffer;
     DataPoint TransformedData;
 };
 
+#endif
 //BINOCULAR_CAMERA_COORDINATE_TRANSFORMATION_H
