@@ -222,8 +222,8 @@ DataInThreads::DataInThreads(const DataInThreads& other)
       top_left(other.top_left),
       top_right(other.top_right),
       timestamps(other.timestamps),
-      left_timestamp(other.left_timestamp),
-      right_timestamp(other.right_timestamp),
+      left_timestamp(std::move(other.left_timestamp)),
+      right_timestamp(std::move(other.right_timestamp)),
       left_ball_objects(other.left_ball_objects),
       right_ball_objects(other.right_ball_objects),
       left_cropped_frame(other.left_cropped_frame.clone()),
@@ -253,8 +253,8 @@ DataInThreads& DataInThreads::operator=(const DataInThreads& other)
         top_left = other.top_left;
         top_right = other.top_right;
         timestamps = other.timestamps;
-        left_timestamp = other.left_timestamp;
-        right_timestamp = other.right_timestamp;
+        left_timestamp = std::move(other.left_timestamp),
+        right_timestamp = std::move(other.right_timestamp),
         left_ball_objects = other.left_ball_objects;
         right_ball_objects = other.right_ball_objects;
         left_cropped_frame = other.left_cropped_frame.clone();

@@ -14,14 +14,15 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
 
 #include "base_interfaces/msg/forprediction.hpp"
+#include "base_interfaces/msg/lidar_data.hpp"
 
-class BinocularCameraNode : public rclcpp::Node
+class BINO_Pubilsher : public rclcpp::Node
 {
 public:
-    BinocularCameraNode() : Node("binocular_camera")
+    BINO_Pubilsher() : Node("BINO_Pubilsher")
     {
         //初始化发布者
-        publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("topic_binoCam", 10);
+        publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("BINO_Pubilsher", 10);
     }
 
     void publish_ball_info(uint64_t t, float x, float y, float z, float vx, float vy, float vz)
@@ -43,4 +44,52 @@ private:
     rclcpp::Publisher<base_interfaces::msg::Forprediction>::SharedPtr publisher_;
 };
 
+class BINO_Subscriber : public rclcpp::Node {
+private:
+    struct LidarData_{
+        float x;
+        float y;
+        float z;
+        float roll;
+        float pitch;
+        float yaw;
+    };
+public:
+    BINO_Subscriber()
+        : Node("BINO_Subscriber")
+        {
+            subscription_ = this->create_subscription<base_interfaces::msg::LidarData>(
+                "/lidar_data", 10, [this](const base_interfaces::msg::LidarData::SharedPtr LidarData) {
+                    this->timeCallback(LidarData);
+                }
+            );
+    }
+    bool popTimestamp(LidarData_ & LidarData){
+        std::lock_guard<std::mutex> lock(mtx_);
+        if(!coordinates_.empty()){
+            LidarData = coordinates_.front();
+            coordinates_.clear();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    void timeCallback(const base_interfaces::msg::LidarData::SharedPtr LidarData)
+    {
+        pushTimestamp(LidarData);
+    }
+    void pushTimestamp(const base_interfaces::msg::LidarData::SharedPtr msg){
+        std::lock_guard<std::mutex> lock(mtx_);
+        LidarData_ lidardata = {msg->x, msg->y, msg->z, msg->roll, msg->pitch, msg->yaw};
+        coordinates_.clear();
+        coordinates_.push_back(lidardata);
+    }
+
+    rclcpp::Subscription<base_interfaces::msg::LidarData>::SharedPtr subscription_;
+    std::mutex mtx_;
+    std::vector<LidarData_> coordinates_;
+    
+
+};
 #endif

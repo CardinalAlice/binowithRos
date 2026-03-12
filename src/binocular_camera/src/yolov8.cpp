@@ -13,7 +13,8 @@ TensorRT 10.10.0.31.
 using namespace std;
 // FILE* pipe666 = popen("../addpoint.py", "w");
 
-YOLOv8::YOLOv8(const std::string& engine_file_path) :recorder2("yolo_ball"), oldleftx(0), oldrightx(0), oldlefty(0), oldrighty(0), not_need_crop(false)
+YOLOv8::YOLOv8(const std::string& engine_file_path) :not_need_crop(false),count_limit(0)
+//,recorder2("yolo_ball"),
 {
     // 1) 读取模型文件到内存
     std::ifstream file(engine_file_path, std::ios::binary); //读取engine
@@ -294,21 +295,27 @@ void YOLOv8::infer()
     CHECK(cudaStreamSynchronize(this->stream));
 }
 
-// 将推理输出进行解析 + NMS (preprocess)
-void YOLOv8::preprocess(std::vector<cv::Rect>& bboxes, 
-                        std::vector<float>& scores, 
-                        std::vector<int>& labels, 
-                        std::vector<int>& indices,
-                        float score_thres, 
-                        float iou_thres, 
-                        int topk, 
-                        int num_labels)
+void YOLOv8::detect_ball(const cv::Mat& image,std::vector<Object>& detected_balls)
 {
-    // 这里假设输出只有一个, 维度 [1, c, n] => c=nx(4+num_classes), n=? 
+   this->ball.clear();
+   this->copy_from_Mat(image, this->size);
+   this->infer();
+   this->postprocess_ball();
+   detected_balls = this->ball;
+   this->draw_ball(image, this->ball);
+}
+
+void YOLOv8::postprocess_ball(float score_thres, int num_labels)
+{
+   std::vector<cv::Rect> bboxes;
+   std::vector<float> scores;
+   std::vector<int> labels;
+
+    // 这里假设输出只有一个, 维度 [1, c, n] => c=nx(4+num_classes), n=?
     // 也有的模型 c=n, n=(4+ num_classes), 就要自己调试看
 
     // (1) 获取输出的维度
-    auto num_channels = this->output_bindings[0].dims.d[1]; 
+    auto num_channels = this->output_bindings[0].dims.d[1];
     auto num_anchors  = this->output_bindings[0].dims.d[2];
 
     // (2) 取 letterbox 的参数
@@ -355,41 +362,16 @@ void YOLOv8::preprocess(std::vector<cv::Rect>& bboxes,
         labels.push_back(label);
         scores.push_back(score);
     }
-
-    // (5) NMS
-    cv::dnn::NMSBoxes(bboxes, scores, score_thres, iou_thres, indices);
-}
-
-void YOLOv8::detect_ball(const cv::Mat& image,std::vector<Object>& detected_balls)
-{
-   this->ball.clear();
-   this->copy_from_Mat(image, this->size);
-   this->infer();
-   this->postprocess_ball();
-   detected_balls = this->ball;
-   this->draw_ball(image, this->ball);
-}
-
-void YOLOv8::postprocess_ball(float score_thres, float iou_thres, int topk, int num_labels)
-{
-   std::vector<cv::Rect> bboxes;
-   std::vector<float> scores;
-   std::vector<int> labels;
-   std::vector<int> indices;
-   this->preprocess(bboxes, scores, labels, indices, score_thres, iou_thres, topk, num_labels);
-   int cnt = 0;
-   for (auto& i : indices)
-   {
-        if(cnt >= topk) break;
-        
-        Object obj;
-        obj.rect  = bboxes[i];
-        obj.prob  = scores[i];
-        obj.label = labels[i];
-        objs.push_back(obj);
-        this->ball.push_back(obj);
-        cnt += 1;
+    // (5) 取置信度最高
+    Object obj;
+    if (bboxes.size() > 0 && labels.size() > 0 && scores.size() > 0) {
+        auto maxScoreIt = std::max_element(scores.begin(), scores.end());
+        int maxScoreIndex = static_cast<int>(std::distance(scores.begin(), maxScoreIt));
+        obj.rect  = bboxes[maxScoreIndex];
+        obj.prob  = scores[maxScoreIndex];
+        obj.label = labels[maxScoreIndex];
    }
+    this->ball.push_back(obj);
 }
 
 void YOLOv8::draw_ball(const cv::Mat& image, std::vector<Object>& ball)
@@ -430,6 +412,12 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
             data.right_obj_y =  rrf.y + rrf.height / 2 + manbo.dh;
             oldrightx = static_cast<int>(data.right_obj_x);
             oldrighty = static_cast<int>(data.right_obj_y);
+            right_empty_count =0;
+        }
+        else if (right_empty_count != count_limit) {
+            data.right_obj_x = oldrightx;
+            data.right_obj_y = oldrighty;
+            right_empty_count += 1;
         }
         else {
             oldrightx = 0;
@@ -462,6 +450,12 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
             data.left_obj_y =  rlf.y + rlf.height / 2 + manbo.dh;
             oldleftx = static_cast<int>(data.left_obj_x);
             oldlefty = static_cast<int>(data.left_obj_y);
+            left_empty_count =0;
+        }
+        else if (left_empty_count != count_limit) {
+            data.left_obj_x = oldleftx;
+            data.left_obj_y = oldlefty;
+            left_empty_count += 1;
         }
         else {
             oldleftx = 0;
@@ -499,17 +493,18 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
         // fprintf(pipe666, "%.3f %.3f %.3f\n", x, y, z);
         // fflush(pipe666);  // 立即发送
 
-        // std::cout << "坐标(x，y，z)为：（" << data.x << "，" << data.y << "，" << data.z <<"）。离相机左镜头距离为："<< DisToOrigin << std::endl;
+        std::cout << "坐标(x，y，z)为：（" << data.x << "，" << data.y << "，" << data.z <<"）。离相机左镜头距离为："<< DisToOrigin << std::endl;
         // std::cout << "原始(x)为：" << x << "原始(y)为：" << y << "原始(z)为：" << z << std::endl;
-        // recorder2.PushToRecord(data.left_obj_x,"left_obj_x");
-        // recorder2.PushToRecord(data.right_obj_x,"right_obj_x");
-        recorder2.PushToRecord(disp,"原始disp");
-        recorder2.PushToRecord(disp_corr,"补偿disp_corr");
-        recorder2.PushToRecord(data.x,"x");
-        recorder2.PushToRecord(data.y,"y");
-        recorder2.PushToRecord(data.z,"z");
-        recorder2.PushToRecord(DisToOrigin,"离相机左镜头距离");
-        recorder2.PrintToFile();
+        // recorder2.PushToRecord(data.left_timestamp,"timestamp");
+        // // recorder2.PushToRecord(data.left_obj_x,"left_obj_x");
+        // // recorder2.PushToRecord(data.right_obj_x,"right_obj_x");
+        // // recorder2.PushToRecord(disp,"原始disp");
+        // // recorder2.PushToRecord(disp_corr,"补偿disp_corr");
+        // recorder2.PushToRecord(data.x,"x");
+        // recorder2.PushToRecord(data.y,"y");
+        // recorder2.PushToRecord(data.z,"z");
+        // // recorder2.PushToRecord(DisToOrigin,"离相机左镜头距离");
+        // recorder2.PrintToFile();
 
     }
 }

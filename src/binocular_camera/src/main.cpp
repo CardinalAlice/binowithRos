@@ -30,6 +30,7 @@
 #include "node.hpp"
 #include "frecord.hpp"
 #include "autoThread.hpp"
+#include "speed_calculating.hpp"
 
 #define GET_TIME
 
@@ -48,12 +49,14 @@ YOLOv8 *yolov8_right;
 // IGEV *igevpp;
 KeyboardHandler keyboard;
 cv::TickMeter tk;
+RateCalculator calculator;
 
 ThreadChannel<DataInThreads> update_preprocess;
 ThreadChannel<DataInThreads> preprocess_recognize;
 ThreadChannel<DataInThreads> recognize_depth;
 ThreadChannel<DataInThreads> publishwithROS;
-std::shared_ptr<BinocularCameraNode> node;
+std::shared_ptr<BINO_Pubilsher> node_publisher;
+std::shared_ptr<BINO_Subscriber> node_subscriber;
 
 struct prevData{
     uint64_t timestamp;
@@ -63,17 +66,20 @@ struct prevData{
 };
 prevData prev_data = {0, 0 , 0, 0};
 
-Recorder recorder6("ball_speed");
-
 void sigint_handler(int signum)
 {
     std::cout << "Received SIGINT signal (" << signum << ")" << std::endl;
     should_exit = true;
-    
+
     update_preprocess.cond.notify_all();
     preprocess_recognize.cond.notify_all();
     recognize_depth.cond.notify_all();
     publishwithROS.cond.notify_all();
+    mvcamera.disableCapture();
+
+    node_subscriber.reset();
+    node_publisher.reset();
+    rclcpp::shutdown();
 }
 
 void get_time(DataInThreads& data)
@@ -88,6 +94,7 @@ void get_time(DataInThreads& data)
 
 void bi_update(DataInThreads& data)
 {
+    // std::call_once(MindVision::captureStartFlag, [](){ mvcamera.startSoftTrigger(); });
     mvcamera.frame_update();
     data.left_src = mvcamera.get_frame_l();
     data.right_src = mvcamera.get_frame_r();
@@ -137,71 +144,41 @@ void bi_recognize(DataInThreads& data)
     // cv::waitKey(1);
 }
 
-void bi_depth(DataInThreads& data)
-{
-    static uint64_t last_time = 0;
-    // igevpp->deal_igev(data);
-    // get_time(data);
-
-    // if(node && data.z > 100)
-    // {
-    //     uint64_t current_time = data.timestamps.back();
-    //     if(last_time > 0)update_preprocess
-    //     {
-    //         double time_diff = (current_time - last_time) / 1e3;
-    //         double one_deal_time = (data.timestamps.back() - data.timestamps.front()) / 1e3;
-    //         // cout << "time_diff: " << time_diff << endl;
-    //         // cout << "单帧处理时间： " << one_deal_time << endl;
-    //     }
-    //     last_time = current_time;
-    //     node->publish_ball_info(data.x, data.y, data.z);
-    // }
-}
-
-void bi_publish(DataInThreads& data){
+void bi_publish(DataInThreads& data) {
+    float v_x, v_y, v_z;
+    int fake_fps;
+    calculator.calculateLatestFPS(fake_fps, data.left_timestamp);
+    calculator.calculateLatestRate(v_x, v_y, v_z, data.x, data.y, data.z, data.left_timestamp);
     if (data.z > 0) {
-        // std::cout << "Publish:" << "(" << prev_data.timestamp << "," << data.left_timestamp << "," << data.right_timestamp
-        //     << ")" << std::endl;
-        //  std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        // std::cout << "Publish:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
-        float v_x = (data.x - prev_data.x) / (data.left_timestamp - prev_data.timestamp);
-        float v_y = (data.y - prev_data.y) / (data.left_timestamp - prev_data.timestamp);
-        float v_z = (data.z - prev_data.z) / (data.left_timestamp - prev_data.timestamp);
-        int fake_fps = 1000 / ( data.left_timestamp - prev_data.timestamp ) ;
-
-        node->publish_ball_info(data.left_timestamp , data.x, data.y, data.z, v_x, v_y, v_z);
-
-        prev_data.timestamp = data.left_timestamp;
-        prev_data.x = data.x;
-        prev_data.y = data.y;
-        prev_data.z = data.z;
-        recorder6.PushToRecord(data.left_timestamp,"timestamp");
-        recorder6.PushToRecord(data.x,"x");
-        recorder6.PushToRecord(data.y,"y");
-        recorder6.PushToRecord(data.z,"z");
-        recorder6.PushToRecord(v_x,"vx");
-        recorder6.PushToRecord(v_y,"vy");
-        recorder6.PushToRecord(v_z,"vz");
-        recorder6.PushToRecord(fake_fps,"假装帧率");
-        recorder6.PrintToFile();
+        calculator.empty_count = 0;
+        calculator.addData(data.x, data.y, data.z, data.left_timestamp);
+        calculator.printRecorder(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z, fake_fps);
+        // std::cout << "Publish_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
+        // std::cout << "Publish_VxVyVz:" << "(" << v_x << "," << v_y << "," << v_z << ")" << std::endl;
+        if (300<data.y&&data.y<1500)
+            calculator.Compensation_flag = true;
+        else
+            calculator.Compensation_flag = false;
     }
-    else{
-        recorder6.PushToRecord(data.left_timestamp,"timestamp");
-        recorder6.PushToRecord(data.x,"x");
-        recorder6.PushToRecord(data.y,"y");
-        recorder6.PushToRecord(data.z,"z");
-        recorder6.PushToRecord(-1,"vx");
-        recorder6.PushToRecord(-1,"vy");
-        recorder6.PushToRecord(-1,"vz");
-        recorder6.PrintToFile();
+    else if ( calculator.Compensation_flag && calculator.empty_count < calculator.empty_limit) {
+        calculator.calculateEmptydata(data.x, data.y, data.z, data.left_timestamp, v_x, v_y, v_z);
+        fake_fps = -1;
+        calculator.addData(data.x, data.y, data.z, data.left_timestamp);
+        calculator.printRecorder(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z, fake_fps);
     }
-    
+    // else {
+        // fake_fps = 0;
+        // calculator.printRecorder(data.left_timestamp, data.x, data.y, data.z, -1, -1, -1, fake_fps);
+    // }
+
+    node_publisher->publish_ball_info((data.left_timestamp + data.right_timestamp) / 2, data.x, data.y, data.z, v_x, v_y, v_z);
 }
 
 int main(int argc, char* argv[])
 {
     rclcpp::init(argc,argv);
-    node = std::make_shared<BinocularCameraNode>();
+    node_publisher = std::make_shared<BINO_Pubilsher>();
+    node_subscriber = std::make_shared<BINO_Subscriber>();
     signal(SIGINT, sigint_handler);
     cudaSetDevice(0);
 
@@ -216,6 +193,10 @@ int main(int argc, char* argv[])
     // yolov8_l515 = new YOLOv8(engine_file_path);
     // yolov8_l515->make_pipe(true);
 
+    std::thread subscriberThread = std::thread([&](){
+        rclcpp::spin(node_subscriber);
+    });
+
     // if (!pipe666) {
         // std::cerr << "Failed to open pipe to Python script" << std::endl;
     // }
@@ -227,7 +208,6 @@ int main(int argc, char* argv[])
         AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit);
         AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit);
 
-
         // AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
         // AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit);
         // AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &recognize_depth, bi_recognize, should_exit);
@@ -238,9 +218,15 @@ int main(int argc, char* argv[])
         }
     }
 
+    if (subscriberThread.joinable())
+    {
+        subscriberThread.join();
+    }
+    
     //释放资源
     delete yolov8_left;
     delete yolov8_right;
+    // delete calculator;
     // delete yolov8_l515;
     // delete igevpp;
     cv::destroyAllWindows();
@@ -251,7 +237,5 @@ int main(int argc, char* argv[])
     // pclose(pipe666);
 
     //关闭ROS2
-    node.reset();
-    rclcpp::shutdown();
     return 0;
 }
