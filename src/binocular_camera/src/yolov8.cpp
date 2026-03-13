@@ -487,7 +487,13 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
         data.x = x;
         data.y = 0.913545 * y + 0.406737 * z;
         data.z = -0.406737 * y + 0.913545 * z;
-        float DisToOrigin = std::sqrt(x * x + y * y + z * z);
+        // float DisToOrigin = std::sqrt(x * x + y * y + z * z);
+
+
+        //平移到底盘中心
+        data.x -= 470;
+        data.y += 139;
+        data.z += 51;
 
         //实时图像显示
         // fprintf(pipe666, "%.3f %.3f %.3f\n", x, y, z);
