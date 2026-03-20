@@ -57,7 +57,7 @@ ThreadChannel<DataInThreads> update_preprocess;
 ThreadChannel<DataInThreads> preprocess_recognize;
 ThreadChannel<DataInThreads> recognize_depth;
 ThreadChannel<DataInThreads> publishwithROS;
-std::shared_ptr<BINO_Pubilsher> node_publisher;
+std::shared_ptr<BinocularCameraNode> node_publisher;
 std::shared_ptr<BINO_Subscriber> node_subscriber;
 
 
@@ -137,13 +137,13 @@ void bi_recognize(DataInThreads& data)
 
     // RCLCPP_INFO(node_subscriber->get_logger(), "[%f, %f, %f, %f, %f, %f, %lu]", 
     //                 lidardata.x, lidardata.y, lidardata.z, lidardata.roll, lidardata.pitch, lidardata.yaw, lidardata.t);
-    std::cout << "原始_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
+    // std::cout << "原始_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
     int szj = transformation.calculateLatestData(data.x, data.y, data.z, 666, data.left_timestamp);
     data.x=transformation.TransformedData.x;
     data.y=transformation.TransformedData.y;
     data.z=transformation.TransformedData.z;
     data.left_timestamp = transformation.TransformedData.t;
-    std::cout << "新_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
+    // std::cout << "新_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
     // std::cout << szj << std::endl;
 }
 
@@ -180,7 +180,7 @@ void bi_publish(DataInThreads& data) {
 int main(int argc, char* argv[])
 {
     rclcpp::init(argc,argv);
-    node_publisher = std::make_shared<BINO_Pubilsher>();
+    node_publisher = std::make_shared<BinocularCameraNode>();
     node_subscriber = std::make_shared<BINO_Subscriber>();
     signal(SIGINT, sigint_handler);
     cudaSetDevice(0);

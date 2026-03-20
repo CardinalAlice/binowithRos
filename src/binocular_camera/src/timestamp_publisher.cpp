@@ -31,7 +31,7 @@ class Publisher : public rclcpp::Node
       LidarData.z = 0;
       LidarData.roll = 0;
       LidarData.pitch = 0;
-      LidarData.yaw = 0;
+      LidarData.yaw = 30;
       LidarData.t = t;
 
       publisher_->publish(LidarData);

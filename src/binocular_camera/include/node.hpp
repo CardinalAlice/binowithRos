@@ -16,13 +16,13 @@
 #include "base_interfaces/msg/forprediction.hpp"
 #include "base_interfaces/msg/lidar_data.hpp"
 
-class BINO_Pubilsher : public rclcpp::Node
+class BinocularCameraNode : public rclcpp::Node
 {
 public:
-    BINO_Pubilsher() : Node("BINO_Pubilsher")
+    BinocularCameraNode() : Node("binocular_camera")
     {
         //初始化发布者
-        publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("BINO_Pubilsher", 10);
+        publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("topic_binoCam", 10);
     }
 
     void publish_ball_info(uint64_t t, float x, float y, float z, float vx, float vy, float vz)
@@ -36,8 +36,8 @@ public:
         binoCam.vx = vx;
         binoCam.vy = vy;
         binoCam.vz = vz;
-        // RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
-        //             binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
+        RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
+                    binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
         publisher_ -> publish(binoCam);
     }
 private:
