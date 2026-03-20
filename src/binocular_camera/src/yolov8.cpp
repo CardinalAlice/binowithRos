@@ -13,8 +13,7 @@ TensorRT 10.10.0.31.
 using namespace std;
 // FILE* pipe666 = popen("../addpoint.py", "w");
 
-YOLOv8::YOLOv8(const std::string& engine_file_path) :not_need_crop(false),count_limit(0)
-//,recorder2("yolo_ball"),
+YOLOv8::YOLOv8(const std::string& engine_file_path) :not_need_crop(false),count_limit(0),recorder2("yolo_ball"),
 {
     // 1) 读取模型文件到内存
     std::ifstream file(engine_file_path, std::ios::binary); //读取engine
@@ -501,16 +500,16 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
 
         // std::cout << "坐标(x，y，z)为：（" << data.x << "，" << data.y << "，" << data.z <<"）。离相机左镜头距离为："<< DisToOrigin << std::endl;
         // std::cout << "原始(x)为：" << x << "原始(y)为：" << y << "原始(z)为：" << z << std::endl;
-        // recorder2.PushToRecord(data.left_timestamp,"timestamp");
+        recorder2.PushToRecord(data.left_timestamp,"timestamp");
         // // recorder2.PushToRecord(data.left_obj_x,"left_obj_x");
         // // recorder2.PushToRecord(data.right_obj_x,"right_obj_x");
         // // recorder2.PushToRecord(disp,"原始disp");
         // // recorder2.PushToRecord(disp_corr,"补偿disp_corr");
-        // recorder2.PushToRecord(data.x,"x");
-        // recorder2.PushToRecord(data.y,"y");
-        // recorder2.PushToRecord(data.z,"z");
+        recorder2.PushToRecord(data.x,"x");
+        recorder2.PushToRecord(data.y,"y");
+        recorder2.PushToRecord(data.z,"z");
         // // recorder2.PushToRecord(DisToOrigin,"离相机左镜头距离");
-        // recorder2.PrintToFile();
+        recorder2.PrintToFile();
 
     }
 }

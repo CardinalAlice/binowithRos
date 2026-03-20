@@ -138,11 +138,18 @@ void bi_recognize(DataInThreads& data)
     // RCLCPP_INFO(node_subscriber->get_logger(), "[%f, %f, %f, %f, %f, %f, %lu]", 
     //                 lidardata.x, lidardata.y, lidardata.z, lidardata.roll, lidardata.pitch, lidardata.yaw, lidardata.t);
     // std::cout << "原始_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
-    int szj = transformation.calculateLatestData(data.x, data.y, data.z, 666, data.left_timestamp);
-    data.x=transformation.TransformedData.x;
-    data.y=transformation.TransformedData.y;
-    data.z=transformation.TransformedData.z;
-    data.left_timestamp = transformation.TransformedData.t;
+//    int szj = transformation.calculateLatestData(data.x, data.y, data.z, 666, data.left_timestamp);
+//    data.x=transformation.TransformedData.x;
+//    data.y=transformation.TransformedData.y;
+//    data.z=transformation.TransformedData.z;
+//    data.left_timestamp = transformation.TransformedData.t;
+	if(data.z>0){
+		transformation.addData(data.x, data.y, data.z, data.left_timestamp);
+		TransformationCalculator::CoordinateData coordinate_calculator = transformation.getCoordinateData();
+		if (transformation.calculateTransform(coordinate_calculator)) {
+			transformation.assignXYZAndTimestampToExternalData(data);
+		}
+	}
     // std::cout << "新_XYZ:" << "(" << data.x << "," << data.y << "," << data.z << ")" << std::endl;
     // std::cout << szj << std::endl;
 }
@@ -206,8 +213,8 @@ int main(int argc, char* argv[])
             if (node_subscriber->popTimestamp(lidardata)) {
                 // RCLCPP_INFO(node_subscriber->get_logger(), "[%f, %f, %f, %f, %f, %f, %lu]", 
                         // lidardata.x, lidardata.y, lidardata.z, lidardata.roll, lidardata.pitch, lidardata.yaw, lidardata.t);
-                transformation.addData(lidardata.x, lidardata.y, lidardata.z, lidardata.t, lidardata.yaw, false);
-                lidardata = {0, 0, 0, 0, 0, 0, 0};
+                transformation.coordinateData = TransformationCalculator::CoordinateData(lidardata.x , lidardata.y , lidardata.yaw , lidardata.t);
+                lidardata = {0, 0, 0, 0};
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
