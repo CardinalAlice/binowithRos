@@ -12,6 +12,9 @@
 #include "tf2_ros/buffer.h"
 #include <tf2/exceptions.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 
 #include "base_interfaces/msg/forprediction.hpp"
 #include "base_interfaces/msg/lidar_data.hpp"
@@ -59,12 +62,43 @@ public:
     BINO_Subscriber()
         : Node("BINO_Subscriber")
         {
+            auto now = std::chrono::system_clock::now();
+            auto time_t_now = std::chrono::system_clock::to_time_t(now);
+            std::tm local_time = *std::localtime(&time_t_now);
+
+            std::ostringstream filename_stream;
+            filename_stream << "/home/pswaction/Action/CameraCode/binowithRos/record/"
+                        << "lidar_data_" 
+                        << std::put_time(&local_time, "%Y%m%d_%H%M%S") 
+                        << ".csv";
+        
+            std::string filename = filename_stream.str();
+
+            csv_file_.open(filename, std::ios::out | std::ios::app);
+
+            if (!csv_file_.is_open()) {
+            RCLCPP_ERROR(this->get_logger(), "无法创建或打开 CSV 文件: %s", filename.c_str());
+            } 
+            else {
+            RCLCPP_INFO(this->get_logger(), "成功创建数据文件: %s", filename.c_str());
+            // 写入CSV表头
+            csv_file_ << "x,y,z,roll,pitch,yaw,t\n"; 
+            }
+
             subscription_ = this->create_subscription<base_interfaces::msg::LidarData>(
                 "/lidar_data", 10, [this](const base_interfaces::msg::LidarData::SharedPtr LidarData) {
                     this->timeCallback(LidarData);
                 }
             );
     }
+
+    ~BINO_Subscriber() {
+        if (csv_file_.is_open()) {
+            csv_file_.close();
+            RCLCPP_INFO(this->get_logger(), "CSV 文件已保存并关闭");
+        }
+    }
+
     bool popTimestamp(LidarData_ & LidarData){
         std::lock_guard<std::mutex> lock(mtx_);
         if(!coordinates_.empty()){
@@ -84,10 +118,20 @@ private:
     void pushTimestamp(const base_interfaces::msg::LidarData::SharedPtr msg){
         std::lock_guard<std::mutex> lock(mtx_);
         LidarData_ lidardata = {msg->x, msg->y, msg->z, msg->roll, msg->pitch, msg->yaw, msg->t};
+        if (csv_file_.is_open()) {
+                csv_file_ << lidardata.x << ","
+                        << lidardata.y << ","
+                        << lidardata.z << ","
+                        << lidardata.roll << ","
+                        << lidardata.pitch << ","
+                        << lidardata.yaw << ","
+                        << lidardata.t << "\n";
+        }
         coordinates_.clear();
         coordinates_.push_back(lidardata);
     }
 
+    std::fstream csv_file_;
     rclcpp::Subscription<base_interfaces::msg::LidarData>::SharedPtr subscription_;
     std::mutex mtx_;
     std::vector<LidarData_> coordinates_;

@@ -23,7 +23,7 @@ class Publisher : public rclcpp::Node
       // 3-3.组织消息并发布。
       auto now = std::chrono::high_resolution_clock::now();
       auto duration = now.time_since_epoch();
-      uint64_t t = std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
+      uint64_t t = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
 
       auto LidarData = base_interfaces::msg::LidarData();
       LidarData.x = 0;
