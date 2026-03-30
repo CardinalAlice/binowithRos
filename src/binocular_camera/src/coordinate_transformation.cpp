@@ -20,10 +20,15 @@ float TransformationCalculator::degreesToRadians(float degrees) {
 
 void TransformationCalculator::addData(float x, float y, float z, uint64_t t) {
     std::lock_guard<std::mutex> lock(mtx);
+<<<<<<< Updated upstream
     volleyballDataBuffer.emplace_back(x, y, z, t);
     if (volleyballDataBuffer.size() > 2) {
         volleyballDataBuffer.pop_front();
     }
+=======
+    coordinateData = CoordinateData(x, y, yaw, t);
+    std::cout << t << std::endl;
+>>>>>>> Stashed changes
 }
 
 bool TransformationCalculator::calculateTransform(CoordinateData& coordinatedata) {

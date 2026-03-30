@@ -188,11 +188,11 @@ int main(int argc, char* argv[])
 {
     rclcpp::init(argc,argv);
     node_publisher = std::make_shared<BinocularCameraNode>();
-    node_subscriber = std::make_shared<BINO_Subscriber>();
+    node_subscriber = std::make_shared<BINO_Subscriber>(transformation);
     signal(SIGINT, sigint_handler);
     cudaSetDevice(0);
 
-    const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
+    // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
     const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
     // igevpp = new IGEV(modelPathDepth);
     // igevpp->make_pipe(true);
@@ -207,6 +207,7 @@ int main(int argc, char* argv[])
         rclcpp::spin(node_subscriber);
     });
 
+<<<<<<< Updated upstream
     std::thread subscriberThreadPipe = std::thread([&](){
         BINO_Subscriber::LidarData_ lidardata;
         while (rclcpp::ok()) {
@@ -220,6 +221,8 @@ int main(int argc, char* argv[])
         }
     });
 
+=======
+>>>>>>> Stashed changes
     // if (!pipe666) {
         // std::cerr << "Failed to open pipe to Python script" << std::endl;
     // }
@@ -246,10 +249,6 @@ int main(int argc, char* argv[])
     if (subscriberThread.joinable())
     {
         subscriberThread.join();
-    }
-        if (subscriberThreadPipe.joinable())
-    {
-        subscriberThreadPipe.join();
     }
 
     node_subscriber.reset();

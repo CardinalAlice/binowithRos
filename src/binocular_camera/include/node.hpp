@@ -18,6 +18,7 @@
 
 #include "base_interfaces/msg/forprediction.hpp"
 #include "base_interfaces/msg/lidar_data.hpp"
+#include "coordinate_transformation.hpp"
 
 class BinocularCameraNode : public rclcpp::Node
 {
@@ -59,8 +60,8 @@ public:
         uint64_t t;
     };
 
-    BINO_Subscriber()
-        : Node("BINO_Subscriber")
+    BINO_Subscriber(TransformationCalculator& transObj)
+        : Node("BINO_Subscriber"), transform_(transObj)
         {
             auto now = std::chrono::system_clock::now();
             auto time_t_now = std::chrono::system_clock::to_time_t(now);
@@ -99,6 +100,7 @@ public:
         }
     }
 
+<<<<<<< Updated upstream
     bool popTimestamp(LidarData_ & LidarData){
         std::lock_guard<std::mutex> lock(mtx_);
         if(!coordinates_.empty()){
@@ -129,13 +131,24 @@ private:
         }
         coordinates_.clear();
         coordinates_.push_back(lidardata);
+=======
+private:
+    void timeCallback(const base_interfaces::msg::LidarData::SharedPtr LidarData)
+    {
+        transform_.addData(LidarData->x, LidarData->y, LidarData->yaw, LidarData->t);
+        if (csv_file_.is_open()) {
+                    csv_file_ << LidarData->x << ","
+                            << LidarData->y << ","
+                            << LidarData->yaw << ","
+                            << LidarData->t << "\n";
+        }
+>>>>>>> Stashed changes
     }
 
     std::fstream csv_file_;
     rclcpp::Subscription<base_interfaces::msg::LidarData>::SharedPtr subscription_;
-    std::mutex mtx_;
-    std::vector<LidarData_> coordinates_;
-    
+
+    TransformationCalculator& transform_;
 
 };
 #endif
