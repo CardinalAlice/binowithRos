@@ -123,6 +123,9 @@ add_executable(binocular_camera
         src/igevpp_engine.cpp
         src/speed_calculating.cpp
         src/coordinate_transformation.cpp
+        src/gpuBuffer.cpp
+        src/keyboardGpu.cpp
+        src/yolo.cpp
 )
 
 

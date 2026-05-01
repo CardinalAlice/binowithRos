@@ -12,6 +12,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -26,30 +27,28 @@
 #include "actCamera.hpp"
 #include "depth_calculating.hpp"
 #include "igevpp_engine.hpp"
-#include "keyboard.hpp"
+#include "keyboardGpu.hpp"
 #include "node.hpp"
 #include "frecord.hpp"
 #include "autoThread.hpp"
 #include "speed_calculating.hpp"
 #include "coordinate_transformation.hpp"
+// #include "serial.hpp"
+#include "yolo.hpp"
+#include "gpuBuffer.hpp"
 
 #define GET_TIME
 
 using namespace std;
         
 atomic<bool> should_exit(false);
-// int fps_get=0;
-// std::mutex fpsmtx;
 
 MindVision mvcamera;
-// ActL515 l515_camera;
 DepthCal depth_cal;
-YOLOv8 *yolov8_left;
-YOLOv8 *yolov8_right;
-// YOLOv8 *yolov8_l515;
-// IGEV *igevpp;
-KeyboardHandler keyboard;
-cv::TickMeter tk;
+YOLO *gpu_left;
+YOLO *gpu_right;
+gpuBuffer gpu_buffer;
+std::unique_ptr<KeyboardGpu> keyboard_gpu;
 RateCalculator calculator;
 TransformationCalculator transformation;
 
@@ -70,65 +69,108 @@ void sigint_handler(int signum)
     preprocess_recognize.cond.notify_all();
     recognize_depth.cond.notify_all();
     publishwithROS.cond.notify_all();
-    // mvcamera.disableCapture();
+    mvcamera.disableCapture();
+    // serial.stopSerial();
 }
 
-void bi_update(DataInThreads& data)
-{
-    // std::call_once(MindVision::captureStartFlag, [](){ mvcamera.startSoftTrigger(); });
-    // transformation.getCoordinateData(data);
+void bi_update(DataInThreads& data) {
+    // {
+    //     static auto last_time = std::chrono::steady_clock::now();
+    //     static int frame_count = 0;
+    //     frame_count++;
+    //     const auto now = std::chrono::steady_clock::now();
+    //     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
+    //     if (elapsed >= 1000) {
+    //         std::cout << "[FPS] bi_update: " << frame_count << " fps" << std::endl;
+    //         last_time = now;
+    //         frame_count = 0;
+    //     }
+    // }
+    std::call_once(MindVision::captureStartFlag, [](){ mvcamera.startSoftTrigger(); });
+    {
+        std::unique_lock<std::mutex> lock(mvcamera.triggerDoneMtx);
+        mvcamera.triggerDoneCv.wait(lock, []{
+            return mvcamera.triggerSignal || should_exit.load();
+        });
+        mvcamera.triggerSignal = false;
+    }
+//     std::call_once(SerialPort::captureStartFlag_, []{serial.startTriggerThread(); });
+//     {
+//         std::unique_lock<std::mutex> lock(serial.mtx_);
+//         serial.cv_.wait(lock,[]{return serial.triggerSignal_ || should_exit.load();});
+//         data.triggerTimestamp = serial.triggerTimestamps_;
+//         serial.triggerSignal_ = false;
+//         // std::cout << data.triggerTimestamp << std::endl;
+//     }
     mvcamera.frame_update();
-    data.left_src = mvcamera.get_frame_l();
-    data.right_src = mvcamera.get_frame_r();
-    cv::rotate(data.left_src, data.left_src, ROTATE_90_CLOCKWISE);
-    cv::rotate(data.right_src, data.right_src, ROTATE_90_CLOCKWISE);
-    data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0] - 45;
-    data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1] - 45;
-    // std::cout << "时间戳差值：" << data.left_timestamp - data.coordinate_t << std::endl;
-    // std::cout << "Update:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
-    // get_time(data);
+    data.gpu_slot = gpu_buffer.acquireSlot();
+    if (data.gpu_slot < 0) {
+        std::cout << "[Warning] GPU image buffer pool exhausted." << std::endl;
+        should_exit = true;
+        return;
+    }
+    auto& group = gpu_buffer.getGroup(data.gpu_slot);
+    data.gpu_buffer_owner = &gpu_buffer;
 
-    if (data.left_src.empty() || data.right_src.empty()) {
+    mvcamera.frameGpu_L_rotate.copyTo(group.left_src);
+    mvcamera.frameGpu_R_rotate.copyTo(group.right_src);
+
+    data.left_src_gpu = &group.left_src;
+    data.right_src_gpu = &group.right_src;
+    data.left_corr_gpu = &group.left_corr;
+    data.right_corr_gpu = &group.right_corr;
+
+    data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0] - 40;
+    data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1] - 40;
+    if (data.left_src_gpu == nullptr || data.right_src_gpu == nullptr ||
+        data.left_src_gpu->empty() || data.right_src_gpu->empty()) {
         std::cout << "[Warning] 2个摄像机未成功连接!!!" << std::endl;
+        data.releaseGpuSlot();
         should_exit = true;
     }
 
-    // auto now = std::chrono::high_resolution_clock::now();
-    // auto duration = now.time_since_epoch();
-    // auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
-    // std::cout << "(" << data.left_timestamp << ", "  << data.right_timestamp << ", " << ms << ")" << std::endl;
-
+    if (keyboard_gpu) {
+        keyboard_gpu->submitSrc(*data.left_src_gpu, *data.right_src_gpu);
+    }
 
     // if (!data.left_src.empty() && !data.right_src.empty()) {
-    //     keyboard.add_image(data.left_src, "left_corr");
-    //     keyboard.add_image(data.right_src, "right_corr");
-    // }
-    // if (!data.left_src.empty() && !data.right_src.empty()) {
-    //     cv::namedWindow("left_src", cv::WINDOW_NORMAL);
-    //     cv::namedWindow("right_src", cv::WINDOW_NORMAL);
-    //     cv::imshow("right_src", data.right_src);
-    //     cv::imshow("left_src", data.left_src);
-    //     cv::waitKey(1);
+    //     keyboard.add_image(data.left_src, "left");
+    //     keyboard.add_image(data.right_src, "right");
     // }
 }
 
 void bi_preprocess(DataInThreads& data)
 {
-    depth_cal.stereo_correction(data.left_src,data.right_src);
-    data.left_corr = depth_cal.get_rectifyImageL();
-    data.right_corr = depth_cal.get_rectifyImageR();
+    // {
+    //     static auto last_time = std::chrono::steady_clock::now();
+    //     static int frame_count = 0;
+    //     frame_count++;
+    //     const auto now = std::chrono::steady_clock::now();
+    //     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
+    //     if (elapsed >= 1000) {
+    //         std::cout << "[FPS] bi_preprocess: " << frame_count << " fps" << std::endl;
+    //         last_time = now;
+    //         frame_count = 0;
+    //     }
+    // }
+    if (data.left_src_gpu == nullptr || data.right_src_gpu == nullptr ||
+        data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
+        std::cout << "[Warning] GPU image pointers are not initialized in preprocess." << std::endl;
+        gpu_buffer.releaseSlot(data.gpu_slot);
+        data.releaseGpuSlot();
+        return;
+    }
+    depth_cal.stereo_correction(
+        *data.left_src_gpu,
+        *data.right_src_gpu,
+        *data.left_corr_gpu,
+        *data.right_corr_gpu);
 
-    // int fontFace = cv::FONT_HERSHEY_SIMPLEX; // 字体类型
-    // double fontScale = 1.0;                  // 字体缩放比例
-    // int thickness = 2;                       // 线条粗细
-    // cv::Point textOrg(20, 50);               // 文字左下角的起始坐标 (x, y)
-    // cv::Scalar color(0, 0, 255);
-    // std::string timestampL = std::to_string(data.left_timestamp);
-    // std::string timestampR = std::to_string(data.right_timestamp);
+    if (keyboard_gpu) {
+        keyboard_gpu->submitCorr(*data.left_corr_gpu, *data.right_corr_gpu);
+    }
 
-    // cv::putText(data.left_corr, timestampL, textOrg, fontFace, fontScale, color, thickness);
-    // cv::putText(data.right_corr, timestampR, textOrg, fontFace, fontScale, color, thickness);
-
+    // std::cout << "Preprocess:" << "(" << data.left_timestamp << "," << data.right_timestamp << ")" << std::endl;
     // if (!data.left_corr.empty() && !data.right_corr.empty()) {
     //     cv::namedWindow("left_corr", cv::WINDOW_NORMAL);
     //     cv::namedWindow("right_corr", cv::WINDOW_NORMAL);
@@ -140,21 +182,54 @@ void bi_preprocess(DataInThreads& data)
     //     keyboard.add_image(data.left_corr, "left_corr");
     //     keyboard.add_image(data.right_corr, "right_corr");
     // }
-    // get_time(data);
 }
 
 void bi_recognize(DataInThreads& data)
 {
-    yolov8_left->dispart_calculate(data, LEFT);
-    yolov8_right->dispart_calculate(data, RIGHT);
-    // yolov8_left->deal_stereo_roi(data, LEFT);
-    // yolov8_right->deal_stereo_roi(data, RIGHT);
-    // get_time(data);
-    //  cv::namedWindow("left_yolo", cv::WINDOW_NORMAL);
-    //  cv::namedWindow("right_yolo", cv::WINDOW_NORMAL);
-    //  cv::imshow("left_yolo", yolov8_left->res);
-    //  cv::imshow("right_yolo", yolov8_right->res);
-    // cv::waitKey(1);
+    // {
+    //     static auto last_time = std::chrono::steady_clock::now();
+    //     static int frame_count = 0;
+    //     frame_count++;
+    //     const auto now = std::chrono::steady_clock::now();
+    //     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
+    //     if (elapsed >= 1000) {
+    //         std::cout << "[FPS] bi_recognize: " << frame_count << " fps" << std::endl;
+    //         last_time = now;
+    //         frame_count = 0;
+    //     }
+    // }
+    cv::Rect left_rect, right_rect, left_crop_rect, right_crop_rect;
+    if (data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
+        std::cout << "[Warning] Rectified GPU image pointers are not initialized." << std::endl;
+        should_exit = true;
+        return;
+    }
+
+    gpu_left->test(*data.left_corr_gpu, left_rect);
+    gpu_right->test(*data.right_corr_gpu, right_rect);
+    left_crop_rect = gpu_left->getCropRect();
+    right_crop_rect = gpu_right->getCropRect();
+
+    if (keyboard_gpu) {
+        keyboard_gpu->submitYolo(
+            *data.left_corr_gpu,
+            *data.right_corr_gpu,
+            left_rect,
+            right_rect,
+            left_crop_rect,
+            right_crop_rect);
+    }
+
+    depth_cal.dispart_calculate(data, left_rect, right_rect);
+
+    // if (!left_rect.empty() || !right_rect.empty()) {
+    //     std::cout << "left_rect=(" << left_rect.x << "," << left_rect.y << ","
+    //               << left_rect.width << "," << left_rect.height << ") "
+    //               << "right_rect=(" << right_rect.x << "," << right_rect.y << ","
+    //               << right_rect.width << "," << right_rect.height << ")" << std::endl;
+    // }
+
+    data.releaseGpuSlot();
 
     if(data.z>0){
 		if(transformation.calculateTransform_ONEPOINT(data.x, data.y, data.z, data.left_timestamp))
@@ -219,17 +294,19 @@ int main(int argc, char* argv[])
     cudaSetDevice(0);
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
-    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
-    // igevpp = new IGEV(modelPathDepth);
-    // igevpp->make_pipe(true);
-    yolov8_left = new YOLOv8(engine_file_path);
-    yolov8_left->make_pipe(true);
-    yolov8_right = new YOLOv8(engine_file_path);
-    yolov8_right->make_pipe(true);
-    // yolov8_l515 = new YOLOv8(engine_file_path);
-    // yolov8_l515->make_pipe(true);
+    gpu_left = new YOLO(engine_file_path);
+    gpu_right = new YOLO(engine_file_path);
+    const std::filesystem::path repo_root =
+        std::filesystem::path(engine_file_path).parent_path().parent_path();
+    keyboard_gpu = std::make_unique<KeyboardGpu>(
+        true,
+        false,
+        false,
+        repo_root / "data_gpu");
 
     std::thread subscriberThread = std::thread([&](){
         rclcpp::spin(node_subscriber);
@@ -252,6 +329,9 @@ int main(int argc, char* argv[])
         // AutoThread<DataInThreads> depth_thread(&recognize_depth, nullptr, bi_depth, should_exit);
         while(!should_exit.load())
         {
+            if (keyboard_gpu) {
+                keyboard_gpu->pollUi();
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
@@ -268,8 +348,9 @@ int main(int argc, char* argv[])
     
     
     //释放资源
-    delete yolov8_left;
-    delete yolov8_right;
+    keyboard_gpu.reset();
+    delete gpu_left;
+    delete gpu_right;
     // delete calculator;
     // delete yolov8_l515;
     // delete igevpp;

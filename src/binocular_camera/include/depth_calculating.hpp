@@ -6,7 +6,8 @@
 #include <opencv2/opencv.hpp>
 #include <opencv4/opencv2/ximgproc.hpp>
 #include <frecord.hpp>
-// #include <opencv2/cudawarping.hpp>
+#include <cuda_runtime.h>
+#include <opencv2/cudawarping.hpp>
 
 
 using namespace std;
@@ -17,7 +18,18 @@ class DepthCal
 public:
     DepthCal();
     ~DepthCal();
+
+    struct CameraIntrinsics {
+        double fx, fy, cx, cy;
+    };
+
     bool stereo_correction(const Mat& input_img_l, const Mat& input_img_r);
+    bool stereo_correction(const cv::cuda::GpuMat& input_img_l,
+                           const cv::cuda::GpuMat& input_img_r,
+                           cv::cuda::GpuMat& output_img_l,
+                           cv::cuda::GpuMat& output_img_r);
+    void dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect);
+    
 
     bool stereo_match(const Mat& input_img_l, const Mat& input_img_r, Mat& disparity_matrix, cv::Size& cropped_size);
 
@@ -104,6 +116,11 @@ private:
         -0.006498415,   -0.003461626,   0.999972894);
 
     // Recorder recorder3;
+    double baseline = cv::norm(T);
+    CameraIntrinsics intrinsics_L = getIntrinsics(cameraMatrixL);
+    CameraIntrinsics intrinsics_R = getIntrinsics(cameraMatrixR);
+    const float camera_yaw = 28.8;
+
     const double ball_diameter = 210; // 球的直径，单位mm
     const int imageWidth = 1200; // 原始图像的宽
     const int imageHeight = 1920; // 原始图像的高
@@ -116,8 +133,19 @@ private:
     Mat disparity_matrix;                   // 计算出的视差矩阵
 
     cv::cuda::GpuMat cu_mapRx, cu_mapRy, cu_mapLx, cu_mapLy;         //cuda加速的映射表
+    cv::cuda::Stream stream_left_ , stream_right_;
+    cv::cuda::GpuMat srcGpuMatL_, srcGpuMatR_;
+    cv::cuda::GpuMat dstGpuMatL_, dstGpuMatR_;
 
     void calculate_remapping_matrix(Size imageSize);
+    CameraIntrinsics getIntrinsics(const cv::Mat& K) {
+    return {
+        K.at<double>(0, 0),
+        K.at<double>(1, 1),
+        K.at<double>(0, 2),
+        K.at<double>(1, 2)};
+    }
+
 };
 
 #endif

@@ -37,6 +37,8 @@
 //输出文件路径
 #define FILE_PATH "./record/"
 
+class gpuBuffer;
+
 class frecord
 {
 public:
@@ -113,23 +115,31 @@ void Recorder::PushToRecord(T data, std::string dataName)
 struct DataInThreads
 {
   DataInThreads() = default;
-  ~DataInThreads() = default;
+  ~DataInThreads();
   DataInThreads(DataInThreads&& other) noexcept;
   DataInThreads& operator=(DataInThreads&& other) noexcept;
-  DataInThreads(const DataInThreads& other);
-  DataInThreads& operator=(const DataInThreads& other);
+  DataInThreads(const DataInThreads& other) = delete;
+  DataInThreads& operator=(const DataInThreads& other) = delete;
+  void releaseGpuSlot();
   cv::Mat left_src;
   cv::Mat right_src;
   cv::Mat left_corr;
   cv::Mat right_corr;
+  gpuBuffer* gpu_buffer_owner = nullptr;
+  cv::cuda::GpuMat* left_src_gpu = nullptr;
+  cv::cuda::GpuMat* right_src_gpu = nullptr;
+  cv::cuda::GpuMat* left_corr_gpu = nullptr;
+  cv::cuda::GpuMat* right_corr_gpu = nullptr;
   cv::Mat left_resized;
   cv::Mat right_resized;
   cv::Point top_left;
   cv::Point top_right;
+  int gpu_slot = -1;
 
   std::vector<uint64_t> timestamps;
   uint64_t left_timestamp;
   uint64_t right_timestamp;
+  uint64_t triggerTimestamp;
 
   std::vector<det::Object> left_ball_objects;
   std::vector<det::Object> right_ball_objects;
