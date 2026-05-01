@@ -1,0 +1,15 @@
+float32 x
+float32 speedx
+float32 y
+float32 speedy
+float32 accz
+float32 w1
+float32 w2
+float32 w3
+float32 accx
+float32 accy
+float32 yaw
+int32 nanosec
+uint64 stamps
+int32 pps_ok
+uint8 correct_ok

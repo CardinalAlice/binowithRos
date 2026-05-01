@@ -148,6 +148,11 @@ struct DataInThreads
   float y = 0.0f;
   float z = 0.0f;
 
+  float coordinate_x = 0.0f;
+  float coordinate_y = 0.0f;
+  float coordinate_yaw = 0.0f;
+  uint64_t coordinate_t = 0ULL;
+
 };
 
 

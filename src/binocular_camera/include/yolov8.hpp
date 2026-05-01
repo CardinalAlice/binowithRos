@@ -14,12 +14,15 @@
 #include "common.hpp"
 #include "frecord.hpp"
 #include "fstream"
+#include <cmath>
 
 using namespace det;
 using namespace std;
 
 #define LEFT 0
 #define RIGHT 1
+
+#define cam_yaw 28.8
 
 struct HAJIMI
 {
@@ -95,7 +98,7 @@ private:
     nvinfer1::IExecutionContext* context = nullptr;
     cudaStream_t                 stream  = nullptr;
     Logger                       gLogger{nvinfer1::ILogger::Severity::kERROR};
-    // Recorder recorder2;
+    Recorder recorder2;
 };
 
 // extern FILE* pipe666;

@@ -1,8 +1,9 @@
 #include "depth_calculating.hpp"
 #include <opencv2/imgproc.hpp>
-#include </home/pswaction/opencv/opencv_contrib/modules/ximgproc/include/opencv2/ximgproc.hpp>
+// #include <opencv2/cudaimgproc.hpp>  // 必须包含这个才能使用 cv::cuda::remap
+// #include <opencv2/cudaarithm.hpp>
 
-DepthCal::DepthCal():point_cloud(new PointCloud<pcl::PointXYZ>)
+DepthCal::DepthCal()
 // ,recorder3("校正帧率")
 {
     calculate_remapping_matrix(imageSize);
@@ -64,9 +65,10 @@ bool DepthCal::stereo_correction(const Mat& input_img_l, const Mat& input_img_r)
     // for (int i = 0; i < concat_img.rows; i += 50){
     //     line(concat_img, Point(0, i), Point(concat_img.cols, i), Scalar(0, 255, 0), 1, 8);
     // }
-    //
+    
     // namedWindow("concat_img", WINDOW_NORMAL);
     // imshow("concat_img", concat_img);
+    // waitKey(1);
     return 1;
     }
 }

@@ -154,7 +154,11 @@ DataInThreads::DataInThreads(DataInThreads&& other) noexcept
       scale_r(other.scale_r),
       x(other.x),
       y(other.y),
-      z(other.z)
+      z(other.z),
+      coordinate_x(other.coordinate_x),
+      coordinate_y(other.coordinate_y),
+      coordinate_yaw(other.coordinate_yaw),
+      coordinate_t(other.coordinate_t)
 {
     other.left_obj_x = 0;
     other.left_obj_y = 0;
@@ -197,6 +201,10 @@ DataInThreads& DataInThreads::operator=(DataInThreads&& other) noexcept
         x = other.x;
         y = other.y;
         z = other.z;
+        coordinate_x = other.coordinate_x;
+        coordinate_y = other.coordinate_y;
+        coordinate_yaw = other.coordinate_yaw;
+        coordinate_t = other.coordinate_t;
         
         other.left_obj_x = 0;
         other.left_obj_y = 0;
@@ -237,7 +245,11 @@ DataInThreads::DataInThreads(const DataInThreads& other)
       scale_r(other.scale_r),
       x(other.x),
       y(other.y),
-      z(other.z)
+      z(other.z),
+      coordinate_x(other.coordinate_x),
+      coordinate_y(other.coordinate_y),
+      coordinate_yaw(other.coordinate_yaw),
+      coordinate_t(other.coordinate_t)
 {}
 
 DataInThreads& DataInThreads::operator=(const DataInThreads& other)
@@ -270,6 +282,10 @@ DataInThreads& DataInThreads::operator=(const DataInThreads& other)
         x = other.x;
         y = other.y;
         z = other.z;
+        coordinate_x = other.coordinate_x;
+        coordinate_y = other.coordinate_y;
+        coordinate_yaw = other.coordinate_yaw;
+        coordinate_t = other.coordinate_t;
     }
     return *this;
 }

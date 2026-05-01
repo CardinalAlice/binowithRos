@@ -11,27 +11,79 @@
 #include <tf2/LinearMath/Matrix3x3.h>
 #include "tf2_ros/buffer.h"
 #include <tf2/exceptions.h>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.h>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include "coordinate_transformation.hpp"
+
 
 #include "base_interfaces/msg/forprediction.hpp"
-#include "base_interfaces/msg/lidar_data.hpp"
-#include "coordinate_transformation.hpp"
+#include "base_interfaces/msg/pos_data.hpp"
 
 class BinocularCameraNode : public rclcpp::Node
 {
 public:
     BinocularCameraNode() : Node("binocular_camera")
     {
+        auto now = std::chrono::system_clock::now();
+        auto time_t_now = std::chrono::system_clock::to_time_t(now);
+        std::tm local_time = *std::localtime(&time_t_now);
+
+        std::ostringstream filename_stream_ros;
+        filename_stream_ros << "/home/action/code/2026_Volleyball_PC/record/bicamera_data_push/"
+                        << "bi_data_" 
+                        << std::put_time(&local_time, "%Y%m%d_%H%M%S") 
+                        << ".csv";
+        
+            std::string filename_ros = filename_stream_ros.str();
+
+            csv_file_out.open(filename_ros, std::ios::out | std::ios::app);
+
+            if (!csv_file_out.is_open()) {
+            RCLCPP_ERROR(this->get_logger(), "无法创建或打开 CSV 文件: %s", filename_ros.c_str());
+            } 
+            else {
+            RCLCPP_INFO(this->get_logger(), "成功创建数据文件: %s", filename_ros.c_str());
+            // 写入CSV表头
+            csv_file_out << "t,x,y,z,vx,vy,vz\n"; 
+            }
+
+        std::ostringstream filename_stream_record;
+        filename_stream_record << "/home/action/code/2026_Volleyball_PC/record/bicamera_data_withzero/"
+                        << "bi_data_" 
+                        << std::put_time(&local_time, "%Y%m%d_%H%M%S") 
+                        << ".csv";
+        
+            std::string filename_record = filename_stream_record.str();
+
+            csv_file_record.open(filename_record, std::ios::out | std::ios::app);
+
+            if (!csv_file_record.is_open()) {
+            RCLCPP_ERROR(this->get_logger(), "无法创建或打开 CSV 文件: %s", filename_record.c_str());
+            } 
+            else {
+            RCLCPP_INFO(this->get_logger(), "成功创建数据文件: %s", filename_record.c_str());
+            // 写入CSV表头
+            csv_file_record << "t,x,y,z,vx,vy,vz\n"; 
+            }
+
         //初始化发布者
         publisher_ = this->create_publisher<base_interfaces::msg::Forprediction>("topic_binoCam", 10);
     }
 
+    ~BinocularCameraNode() {
+        if (csv_file_out.is_open()) {
+            csv_file_out.close();
+            RCLCPP_INFO(this->get_logger(), "CSV_ros 文件已保存并关闭");
+        }
+        if (csv_file_record.is_open()) {
+            csv_file_record.close();
+            RCLCPP_INFO(this->get_logger(), "CSV_record 文件已保存并关闭");
+        }
+    }
+
     void publish_ball_info(uint64_t t, float x, float y, float z, float vx, float vy, float vz)
     {
-
         auto binoCam = base_interfaces::msg::Forprediction();
         binoCam.t = t;
         binoCam.x = x;
@@ -40,35 +92,56 @@ public:
         binoCam.vx = vx;
         binoCam.vy = vy;
         binoCam.vz = vz;
+        if (csv_file_out.is_open()) {
+                csv_file_out << binoCam.t << ","
+                            << binoCam.x << ","
+                            << binoCam.y << ","
+                            << binoCam.z << ","
+                            << binoCam.vx << ","
+                            << binoCam.vy << ","
+                            << binoCam.vz << "\n";
+            }
         RCLCPP_INFO(this->get_logger(), "Publishing binoCam: t=%llu, x=%.2f, y=%.2f, z=%.2f, vx=%.2f, vy=%.2f, vz=%.2f",
                     binoCam.t, binoCam.x, binoCam.y, binoCam.z, binoCam.vx, binoCam.vy, binoCam.vz);
         publisher_ -> publish(binoCam);
     }
+
+    void record_ball_info(uint64_t t, float x, float y, float z, float vx, float vy, float vz)
+    {
+        if (csv_file_record.is_open()) {
+                csv_file_record << t << ","
+                                << x << ","
+                                << y << ","
+                                << z << ","
+                                << vx << ","
+                                << vy << ","
+                                << vz << "\n";
+            }
+    }
 private:
     rclcpp::Publisher<base_interfaces::msg::Forprediction>::SharedPtr publisher_;
+    std::fstream csv_file_out;
+    std::fstream csv_file_record;
 };
 
 class BINO_Subscriber : public rclcpp::Node {
 public:
-    struct LidarData_{
+    struct ppsData_{
         float x;
         float y;
-        float z;
-        float roll;
-        float pitch;
         float yaw;
         uint64_t t;
     };
 
-    BINO_Subscriber(TransformationCalculator& transObj)
-        : Node("BINO_Subscriber"), transform_(transObj)
+    BINO_Subscriber(TransformationCalculator& transformObj)
+        : Node("BINO_Subscriber"), transform_(transformObj)
         {
             auto now = std::chrono::system_clock::now();
             auto time_t_now = std::chrono::system_clock::to_time_t(now);
             std::tm local_time = *std::localtime(&time_t_now);
 
             std::ostringstream filename_stream;
-            filename_stream << "/home/pswaction/Action/CameraCode/binowithRos/record/"
+            filename_stream << "/home/action/code/2026_Volleyball_PC/record/lidar_data_pop/"
                         << "lidar_data_" 
                         << std::put_time(&local_time, "%Y%m%d_%H%M%S") 
                         << ".csv";
@@ -83,12 +156,12 @@ public:
             else {
             RCLCPP_INFO(this->get_logger(), "成功创建数据文件: %s", filename.c_str());
             // 写入CSV表头
-            csv_file_ << "x,y,z,roll,pitch,yaw,t\n"; 
+            csv_file_ << "x,y,yaw,t\n"; 
             }
 
-            subscription_ = this->create_subscription<base_interfaces::msg::LidarData>(
-                "/lidar_data", 10, [this](const base_interfaces::msg::LidarData::SharedPtr LidarData) {
-                    this->timeCallback(LidarData);
+            subscription_ = this->create_subscription<base_interfaces::msg::PosData>(
+                "pps_data", 10, [this](const base_interfaces::msg::PosData::SharedPtr PosData) {
+                    this->timeCallback(PosData);
                 }
             );
     }
@@ -100,55 +173,23 @@ public:
         }
     }
 
-<<<<<<< Updated upstream
-    bool popTimestamp(LidarData_ & LidarData){
-        std::lock_guard<std::mutex> lock(mtx_);
-        if(!coordinates_.empty()){
-            LidarData = coordinates_.front();
-            // std::cout << LidarData.x << "," << LidarData.y << "," << LidarData.z << "," << LidarData.roll << "," << LidarData.pitch << "," << LidarData.yaw << "," << LidarData.t << std::endl;
-            coordinates_.clear();
-            return true;
-        }
-        return false;
-    }
 
 private:
-    void timeCallback(const base_interfaces::msg::LidarData::SharedPtr LidarData)
+    void timeCallback(const base_interfaces::msg::PosData::SharedPtr msg)
     {
-        pushTimestamp(LidarData);
-    }
-    void pushTimestamp(const base_interfaces::msg::LidarData::SharedPtr msg){
-        std::lock_guard<std::mutex> lock(mtx_);
-        LidarData_ lidardata = {msg->x, msg->y, msg->z, msg->roll, msg->pitch, msg->yaw, msg->t};
+        transform_.add(msg->x, msg->y, msg->yaw, msg->stamps);
         if (csv_file_.is_open()) {
-                csv_file_ << lidardata.x << ","
-                        << lidardata.y << ","
-                        << lidardata.z << ","
-                        << lidardata.roll << ","
-                        << lidardata.pitch << ","
-                        << lidardata.yaw << ","
-                        << lidardata.t << "\n";
-        }
-        coordinates_.clear();
-        coordinates_.push_back(lidardata);
-=======
-private:
-    void timeCallback(const base_interfaces::msg::LidarData::SharedPtr LidarData)
-    {
-        transform_.addData(LidarData->x, LidarData->y, LidarData->yaw, LidarData->t);
-        if (csv_file_.is_open()) {
-                    csv_file_ << LidarData->x << ","
-                            << LidarData->y << ","
-                            << LidarData->yaw << ","
-                            << LidarData->t << "\n";
-        }
->>>>>>> Stashed changes
+                csv_file_ << msg->x << ","
+                            << msg->y << ","
+                            << msg->yaw << ","
+                            << msg->stamps << "\n";
+            }
     }
 
     std::fstream csv_file_;
-    rclcpp::Subscription<base_interfaces::msg::LidarData>::SharedPtr subscription_;
-
+    rclcpp::Subscription<base_interfaces::msg::PosData>::SharedPtr subscription_;
     TransformationCalculator& transform_;
+    
 
 };
 #endif

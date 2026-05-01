@@ -13,7 +13,7 @@ TensorRT 10.10.0.31.
 using namespace std;
 // FILE* pipe666 = popen("../addpoint.py", "w");
 
-YOLOv8::YOLOv8(const std::string& engine_file_path) :not_need_crop(false),count_limit(0),recorder2("yolo_ball"),
+YOLOv8::YOLOv8(const std::string& engine_file_path) :not_need_crop(false),count_limit(0),recorder2("yolo_ball")
 {
     // 1) 读取模型文件到内存
     std::ifstream file(engine_file_path, std::ios::binary); //读取engine
@@ -468,47 +468,51 @@ void YOLOv8::dispart_calculate(DataInThreads& data, bool is_right) {
     if (data.right_obj_x && data.left_obj_x) {
 
         float disp = abs (data.left_obj_x - data.right_obj_x);
-        //5阶多项式拟合，补偿视差
-        float disp_corr = 4.30154357e-12 * pow(disp, 5) - 9.10137786e-09 * pow(disp,4) + 6.87786261e-06 * pow(disp, 3) - 2.19596762e-03 * pow(disp, 2) + 1.32122789e+00 * pow(disp, 1) - 1.52493279e+01 * pow(disp, 0);
-        float norm_T = 941.6239;
-        float f_left_x = 1266.77728024814;
-        float f_left_y = 1267.1275897665;
-        float f_right_x = 1272.2500989371;
-        float left_cx = 977.369103272954;
-        float left_cy = 628.631508232399;
+        //4阶多项式拟合，补偿视差(60)
+        // float disp_corr = -9.066e-11 * pow(disp,4) + 2.237e-07 * pow(disp, 3) - 1.16e-04 * pow(disp, 2) + 1.051e+00 * pow(disp, 1) - 4.095e+00 * pow(disp, 0);
+
+        float disp_corr = -8.897e-08 * pow(disp, 3) + 1.486e-04 * pow(disp, 2) + 9.757e-01 * pow(disp, 1) +2.398;
+        float norm_T = 939.5371764;
+        float f_left_x = 1687.823434;
+        float f_left_y = 1687.799085;
+        float f_right_x = 1691.668194;
+        float left_cx = 566.387688;
+        float left_cy = 965.6819425;
 
         float f_avg = (f_left_x + f_right_x)/2;
 
+        float yaw_cam = cam_yaw * static_cast<float>(M_PI) / 180.0f;
         // float z = f_avg * norm_T / disp;
         float z = f_avg * norm_T / disp_corr;
         float x =(data.left_obj_x - left_cx) * z / f_left_x;
         float y =(left_cy - data.left_obj_y ) * z / f_left_y;
         data.x = x;
-        data.y = 0.913545 * y + 0.406737 * z;
-        data.z = -0.406737 * y + 0.913545 * z;
-        // float DisToOrigin = std::sqrt(x * x + y * y + z * z);
+        data.y = cos(yaw_cam) * y + sin(yaw_cam) * z;
+        data.z = - sin(yaw_cam) * y + cos(yaw_cam) * z;
+        float DisToOrigin = std::sqrt(x * x + y * y + z * z);
 
 
         //平移到底盘中心
         data.x -= 470;
-        data.y += 139;
-        data.z += 51;
+        data.z -= 138;
+        data.y += 413;
 
         //实时图像显示
         // fprintf(pipe666, "%.3f %.3f %.3f\n", x, y, z);
         // fflush(pipe666);  // 立即发送
 
-        // std::cout << "坐标(x，y，z)为：（" << data.x << "，" << data.y << "，" << data.z <<"）。离相机左镜头距离为："<< DisToOrigin << std::endl;
+        // std::cout << "左镜头距离：" << DisToOrigin << std::endl;
+        // std::cout << "坐标(x，y，z)为：（" << data.x << "，" << data.y << "，" << data.z <<"）" << std::endl;
         // std::cout << "原始(x)为：" << x << "原始(y)为：" << y << "原始(z)为：" << z << std::endl;
         recorder2.PushToRecord(data.left_timestamp,"timestamp");
-        // // recorder2.PushToRecord(data.left_obj_x,"left_obj_x");
-        // // recorder2.PushToRecord(data.right_obj_x,"right_obj_x");
-        // // recorder2.PushToRecord(disp,"原始disp");
-        // // recorder2.PushToRecord(disp_corr,"补偿disp_corr");
+        // recorder2.PushToRecord(data.left_obj_x,"left_obj_x");
+        // recorder2.PushToRecord(data.right_obj_x,"right_obj_x");
+        // recorder2.PushToRecord(disp,"原始disp");
+        // recorder2.PushToRecord(disp_corr,"补偿disp_corr");
         recorder2.PushToRecord(data.x,"x");
         recorder2.PushToRecord(data.y,"y");
         recorder2.PushToRecord(data.z,"z");
-        // // recorder2.PushToRecord(DisToOrigin,"离相机左镜头距离");
+        recorder2.PushToRecord(DisToOrigin,"离相机左镜头距离");
         recorder2.PrintToFile();
 
     }

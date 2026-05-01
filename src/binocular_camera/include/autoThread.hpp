@@ -100,7 +100,7 @@ private:
                 output_channel_->queue.push_back(std::move(data));
                 output_channel_->cond.notify_one();
             }
-            std::this_thread::yield();
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
         }
     }
 
