@@ -51,6 +51,7 @@ public:
     }
 	void disableCapture();
 	void startSoftTrigger();
+	bool isCameraInitialized() const { return camera_initialized_; }
 
 	void cameraSetAnalogGain(int camera_idx, float gain);
 	bool autoAdjustCameraGain(float target_brightness = 128.0f,
@@ -72,7 +73,8 @@ public:
 	cv::cuda::Stream cv_stream_L, cv_stream_R;
 
 private:
-    unsigned char*          g_pRgbBuffer[CAMERA_NUM];       // 处理后数据缓存区
+    unsigned char*          g_pRgbBuffer[CAMERA_NUM] = {nullptr};       // 处理后数据缓存区
+    bool                    camera_initialized_ = false;
     int                     iCameraCounts = CAMERA_NUM;	    // 设备个数
     int                     iStatus;			            // 函数执行返回状态值
     tSdkCameraDevInfo       tCameraEnumList[CAMERA_NUM];	// 设备列表数组

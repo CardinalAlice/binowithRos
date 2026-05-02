@@ -9,7 +9,11 @@ MindVision::MindVision():iStatus(-1),recorder4("采集帧率")
     capture_frame = vector(CAMERA_NUM, 0);
     lost_frame = vector(CAMERA_NUM, 0);
     camera_init();
-	autoAdjustCameraGain(TargetBrightness, GainMin, GainMax);
+    if (camera_initialized_) {
+        autoAdjustCameraGain(TargetBrightness, GainMin, GainMax);
+    } else {
+        std::cerr << "相机初始化失败，跳过自动增益调整" << std::endl;
+    }
 
     frameGpu_L.create(kImageHeight, kImageWidth, kImageType);
     frameGpu_R.create(kImageHeight, kImageWidth, kImageType);
@@ -18,19 +22,22 @@ MindVision::MindVision():iStatus(-1),recorder4("采集帧率")
 }
 
 MindVision::~MindVision(){
-    for(int i = 0; i < CAMERA_NUM; i++){
-		for (auto& t : captureThread) {
-			if (t.joinable()) {
-				t.join();
-			}
-		}
-    	// 关闭相机
-        // CameraPause(hCamera[i]);
+    for (auto& t : captureThread) {
+        if (t.joinable()) {
+            t.join();
+        }
+    }
+    if (!camera_initialized_) {
+        return;
+    }
+    for (int i = 0; i < CAMERA_NUM; i++){
         std::cout << "相机" << i << "退出" << std::endl;
         CameraStop(hCamera[i]);
         CameraUnInit(hCamera[i]);
-        // 注意，现反初始化后再free
-        free(g_pRgbBuffer[i]);
+        if (g_pRgbBuffer[i] != nullptr) {
+            free(g_pRgbBuffer[i]);
+            g_pRgbBuffer[i] = nullptr;
+        }
     }
 }
 
@@ -169,6 +176,7 @@ void MindVision::camera_init(){
 	   //  // CameraRstTimeStamp(hCamera[i]);
     // 	CameraSetTriggerMode(hCamera[i], 0);
     // }
+    camera_initialized_ = true;
 }
 
 
@@ -179,6 +187,7 @@ void MindVision::camera_init(){
  * @details 
 */
 void MindVision::frame_update(){
+    if (!camera_initialized_) return;
     // TickMeter tk;
 	// vector<UINT> TimestampH(2, 0), TimestampL(2, 0);
     // TICK(capture);
@@ -396,6 +405,7 @@ void MindVision::camTriggerFunc(int camIndex) {
 }
 
 void MindVision::startSoftTrigger() {
+    if (!camera_initialized_) return;
 	isCapturing = true;
 	arrivedThread = 0;
 	cycleBatch = 0;

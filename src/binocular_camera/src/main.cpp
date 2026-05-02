@@ -312,10 +312,7 @@ int main(int argc, char* argv[])
         rclcpp::spin(node_subscriber);
     });
 
-    // if (!pipe666) {
-        // std::cerr << "Failed to open pipe to Python script" << std::endl;
-    // }
-    {
+    if (mvcamera.isCameraInitialized()) {
         // Timer timer(std::chrono::milliseconds(1000), get_fps);
         // // timer.start();
         AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
@@ -323,10 +320,6 @@ int main(int argc, char* argv[])
         AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit);
         AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit);
 
-        // AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
-        // AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit);
-        // AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, nullptr, bi_recognize, should_exit);
-        // AutoThread<DataInThreads> depth_thread(&recognize_depth, nullptr, bi_depth, should_exit);
         while(!should_exit.load())
         {
             if (keyboard_gpu) {
@@ -334,6 +327,8 @@ int main(int argc, char* argv[])
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+    } else {
+        std::cerr << "相机未成功初始化, ROS节点正在退出..." << std::endl;
     }
 
     rclcpp::shutdown();
