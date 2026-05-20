@@ -8,20 +8,20 @@ MindVision::MindVision():iStatus(-1),recorder4("采集帧率")
     total_frame = vector(CAMERA_NUM, 0);
     capture_frame = vector(CAMERA_NUM, 0);
     lost_frame = vector(CAMERA_NUM, 0);
+    frameGpu_L.create(kImageHeight, kImageWidth, kImageType);
+    frameGpu_R.create(kImageHeight, kImageWidth, kImageType);
+    frameGpu_L_rotate.create(kImageWidth, kImageHeight, CV_8UC4);
+    frameGpu_R_rotate.create(kImageWidth, kImageHeight, CV_8UC4);
     camera_init();
     if (camera_initialized_) {
         autoAdjustCameraGain(TargetBrightness, GainMin, GainMax);
     } else {
         std::cerr << "相机初始化失败，跳过自动增益调整" << std::endl;
     }
-
-    frameGpu_L.create(kImageHeight, kImageWidth, kImageType);
-    frameGpu_R.create(kImageHeight, kImageWidth, kImageType);
-    frameGpu_L_rotate.create(kImageWidth, kImageHeight, CV_8UC4);
-    frameGpu_R_rotate.create(kImageWidth, kImageHeight, CV_8UC4);
 }
 
 MindVision::~MindVision(){
+
     for (auto& t : captureThread) {
         if (t.joinable()) {
             t.join();
@@ -30,7 +30,7 @@ MindVision::~MindVision(){
     if (!camera_initialized_) {
         return;
     }
-    for (int i = 0; i < CAMERA_NUM; i++){
+    for (int i = 0; i < CAMERA_NUM; i++) {
         std::cout << "相机" << i << "退出" << std::endl;
         CameraStop(hCamera[i]);
         CameraUnInit(hCamera[i]);
@@ -241,14 +241,14 @@ void MindVision::frame_update(){
 	frameGpu_L.upload(rgb_frame[0], cv_stream_L);
 	frameGpu_R.upload(rgb_frame[1], cv_stream_R);
 
-    cv::cuda::cvtColor(frameGpu_L, frameGpu_L, cv::COLOR_BGR2BGRA, 0, cv_stream_L);
-    cv::cuda::transpose(frameGpu_L, frameGpu_L_rotate, cv_stream_L);
-    cv::cuda::flip(frameGpu_L_rotate, frameGpu_L_rotate, 1, cv_stream_L);
-    cv::cuda::cvtColor(frameGpu_L_rotate, frameGpu_L_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_L);
-    cv::cuda::cvtColor(frameGpu_R, frameGpu_R, cv::COLOR_BGR2BGRA, 0, cv_stream_R);
-    cv::cuda::transpose(frameGpu_R, frameGpu_R_rotate, cv_stream_R);
-    cv::cuda::flip(frameGpu_R_rotate, frameGpu_R_rotate, 1, cv_stream_R);
-    cv::cuda::cvtColor(frameGpu_R_rotate, frameGpu_R_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_R);
+    // cv::cuda::cvtColor(frameGpu_L, frameGpu_L, cv::COLOR_BGR2BGRA, 0, cv_stream_L);
+    // cv::cuda::transpose(frameGpu_L, frameGpu_L_rotate, cv_stream_L);
+    // cv::cuda::flip(frameGpu_L_rotate, frameGpu_L_rotate, 1, cv_stream_L);
+    // cv::cuda::cvtColor(frameGpu_L_rotate, frameGpu_L_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_L);
+    // cv::cuda::cvtColor(frameGpu_R, frameGpu_R, cv::COLOR_BGR2BGRA, 0, cv_stream_R);
+    // cv::cuda::transpose(frameGpu_R, frameGpu_R_rotate, cv_stream_R);
+    // cv::cuda::flip(frameGpu_R_rotate, frameGpu_R_rotate, 1, cv_stream_R);
+    // cv::cuda::cvtColor(frameGpu_R_rotate, frameGpu_R_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_R);
     cv_stream_L.waitForCompletion();
     cv_stream_R.waitForCompletion();
 }
@@ -383,7 +383,7 @@ void MindVision::camTriggerFunc(int camIndex) {
 		const auto status = CameraSoftTrigger(hCamera[camIndex]);
         if (status == CAMERA_STATUS_SUCCESS) {
             get_time(camIndex);
-            triggerTimestamps[camIndex] = timestamps[camIndex];
+            // triggerTimestamps[camIndex] = timestamps[camIndex];
         } else {
             // std::cerr << "相机" << camIndex << "软触发失败，状态码：" << status << std::endl;
         }
@@ -552,6 +552,10 @@ bool MindVision::autoAdjustCameraGain(float target_brightness, float gain_min, f
     cameraSetAnalogGain(0, (auto_gain0 + auto_gain1) / 2); // 对两台相机增益取平均，保持一致
 	cameraSetAnalogGain(1, (auto_gain0 + auto_gain1) / 2);
 
+    {
+        CameraSoftTrigger(hCamera[0]);
+        CameraSoftTrigger(hCamera[1]);
+    }
     frame_update();
 	auto now = std::chrono::high_resolution_clock::now();
 	auto duration = now.time_since_epoch();

@@ -156,6 +156,12 @@ void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect
     data.z = - sin(yaw_cam) * y + cos(yaw_cam) * z;
     float DisToOrigin = std::sqrt(x * x + y * y + z * z);
     // std::cout << DisToOrigin << std::endl;
+    // std::cout << "(" << data.x << ", " << data.y << ", " << data.z << ", " << DisToOrigin << ")" << std::endl;
+
+    //平移到底盘中心
+    data.x -= 470;
+    data.z -= 138;
+    data.y += 413;
 }
 
 /**

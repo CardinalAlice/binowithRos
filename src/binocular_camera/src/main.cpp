@@ -112,16 +112,17 @@ void bi_update(DataInThreads& data) {
     auto& group = gpu_buffer.getGroup(data.gpu_slot);
     data.gpu_buffer_owner = &gpu_buffer;
 
-    mvcamera.frameGpu_L_rotate.copyTo(group.left_src);
-    mvcamera.frameGpu_R_rotate.copyTo(group.right_src);
+    mvcamera.frameGpu_L.copyTo(group.left_src);
+    mvcamera.frameGpu_R.copyTo(group.right_src);
 
     data.left_src_gpu = &group.left_src;
     data.right_src_gpu = &group.right_src;
     data.left_corr_gpu = &group.left_corr;
     data.right_corr_gpu = &group.right_corr;
 
-    data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0] - 40;
-    data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1] - 40;
+    data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0];
+    data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1];
+
     if (data.left_src_gpu == nullptr || data.right_src_gpu == nullptr ||
         data.left_src_gpu->empty() || data.right_src_gpu->empty()) {
         std::cout << "[Warning] 2个摄像机未成功连接!!!" << std::endl;
@@ -186,18 +187,18 @@ void bi_preprocess(DataInThreads& data)
 
 void bi_recognize(DataInThreads& data)
 {
-    // {
-    //     static auto last_time = std::chrono::steady_clock::now();
-    //     static int frame_count = 0;
-    //     frame_count++;
-    //     const auto now = std::chrono::steady_clock::now();
-    //     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
-    //     if (elapsed >= 1000) {
-    //         std::cout << "[FPS] bi_recognize: " << frame_count << " fps" << std::endl;
-    //         last_time = now;
-    //         frame_count = 0;
-    //     }
-    // }
+    {
+        static auto last_time = std::chrono::steady_clock::now();
+        static int frame_count = 0;
+        frame_count++;
+        const auto now = std::chrono::steady_clock::now();
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
+        if (elapsed >= 1000) {
+            std::cout << "[FPS] bi_recognize: " << frame_count << " fps" << std::endl;
+            last_time = now;
+            frame_count = 0;
+        }
+    }
     cv::Rect left_rect, right_rect, left_crop_rect, right_crop_rect;
     if (data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
         std::cout << "[Warning] Rectified GPU image pointers are not initialized." << std::endl;
@@ -271,6 +272,10 @@ void bi_publish(DataInThreads& data) {
         node_publisher->publish_ball_info(data.left_timestamp, data.x, data.y, data.z + 100, v_x, v_y, v_z);
     }
     node_publisher->record_ball_info(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z);
+    auto now = std::chrono::high_resolution_clock::now();
+	auto duration = now.time_since_epoch();
+	auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+    std::cout << data.left_timestamp << "," << ms << std::endl;
     // else if ( calculator.Compensation_flag && calculator.empty_count < calculator.empty_limit) {
     //     calculator.calculateEmptydata(data.x, data.y, data.z, data.left_timestamp, v_x, v_y, v_z);
     //     fake_fps = -1;
@@ -294,8 +299,8 @@ int main(int argc, char* argv[])
     cudaSetDevice(0);
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
-    // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
-    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binowithRos/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    // const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
     gpu_left = new YOLO(engine_file_path);
@@ -303,7 +308,7 @@ int main(int argc, char* argv[])
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(
-        true,
+        false,
         false,
         false,
         repo_root / "data_gpu");
@@ -312,7 +317,8 @@ int main(int argc, char* argv[])
         rclcpp::spin(node_subscriber);
     });
 
-    if (mvcamera.isCameraInitialized()) {
+    if (mvcamera.isCameraInitialized())
+    {
         // Timer timer(std::chrono::milliseconds(1000), get_fps);
         // // timer.start();
         AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
@@ -320,6 +326,10 @@ int main(int argc, char* argv[])
         AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit);
         AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit);
 
+        // AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
+        // AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit);
+        // AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, nullptr, bi_recognize, should_exit);
+        // AutoThread<DataInThreads> depth_thread(&recognize_depth, nullptr, bi_depth, should_exit);
         while(!should_exit.load())
         {
             if (keyboard_gpu) {
@@ -327,7 +337,8 @@ int main(int argc, char* argv[])
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-    } else {
+    }
+    else {
         std::cerr << "相机未成功初始化, ROS节点正在退出..." << std::endl;
     }
 
