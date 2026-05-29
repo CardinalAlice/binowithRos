@@ -9,10 +9,10 @@ DepthCal::DepthCal()
     cu_mapLy = ::cv::cuda::GpuMat(mapLy);
     cu_mapRx = ::cv::cuda::GpuMat(mapRx);
     cu_mapRy = ::cv::cuda::GpuMat(mapRy);
-    srcGpuMatL_.create(1200, 1920, CV_8UC3);
-    srcGpuMatR_.create(1200, 1920, CV_8UC3);
-    dstGpuMatL_.create(1200, 1920, CV_8UC3);
-    dstGpuMatR_.create(1200, 1920, CV_8UC3);
+    srcGpuMatL_.create(1920, 1200, CV_8UC3);
+    srcGpuMatR_.create(1920, 1200, CV_8UC3);
+    dstGpuMatL_.create(1920, 1200, CV_8UC3);
+    dstGpuMatR_.create(1920, 1200, CV_8UC3);
 }
 
 DepthCal::~DepthCal(){

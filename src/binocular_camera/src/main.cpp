@@ -103,6 +103,7 @@ void bi_update(DataInThreads& data) {
 //         // std::cout << data.triggerTimestamp << std::endl;
 //     }
     mvcamera.frame_update();
+
     data.gpu_slot = gpu_buffer.acquireSlot();
     if (data.gpu_slot < 0) {
         std::cout << "[Warning] GPU image buffer pool exhausted." << std::endl;
@@ -112,8 +113,8 @@ void bi_update(DataInThreads& data) {
     auto& group = gpu_buffer.getGroup(data.gpu_slot);
     data.gpu_buffer_owner = &gpu_buffer;
 
-    mvcamera.frameGpu_L.copyTo(group.left_src);
-    mvcamera.frameGpu_R.copyTo(group.right_src);
+    mvcamera.frameGpu_L_rotate.copyTo(group.left_src);
+    mvcamera.frameGpu_R_rotate.copyTo(group.right_src);
 
     data.left_src_gpu = &group.left_src;
     data.right_src_gpu = &group.right_src;
@@ -122,6 +123,13 @@ void bi_update(DataInThreads& data) {
 
     data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0];
     data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1];
+
+    // {
+    //     auto now = std::chrono::high_resolution_clock::now();
+	//     auto duration = now.time_since_epoch();
+	//     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+    //     std::cout << data.left_timestamp << "," << ms << std::endl;
+    // }
 
     if (data.left_src_gpu == nullptr || data.right_src_gpu == nullptr ||
         data.left_src_gpu->empty() || data.right_src_gpu->empty()) {
@@ -272,10 +280,12 @@ void bi_publish(DataInThreads& data) {
         node_publisher->publish_ball_info(data.left_timestamp, data.x, data.y, data.z + 100, v_x, v_y, v_z);
     }
     node_publisher->record_ball_info(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z);
-    auto now = std::chrono::high_resolution_clock::now();
-	auto duration = now.time_since_epoch();
-	auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
-    std::cout << data.left_timestamp << "," << ms << std::endl;
+    // {
+    //     auto now = std::chrono::high_resolution_clock::now();
+	//     auto duration = now.time_since_epoch();
+	//     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+    //     std::cout << data.left_timestamp << "," << ms << std::endl;
+    // }
     // else if ( calculator.Compensation_flag && calculator.empty_count < calculator.empty_limit) {
     //     calculator.calculateEmptydata(data.x, data.y, data.z, data.left_timestamp, v_x, v_y, v_z);
     //     fake_fps = -1;
@@ -299,8 +309,8 @@ int main(int argc, char* argv[])
     cudaSetDevice(0);
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
-    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binowithRos/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
-    // const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
     gpu_left = new YOLO(engine_file_path);

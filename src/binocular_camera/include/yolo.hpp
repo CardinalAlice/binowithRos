@@ -18,7 +18,7 @@ public:
     ~YOLO();
 
 private:
-    const cv::Size srcSize_ = cv::Size(1920, 1200);
+    const cv::Size srcSize_ = cv::Size(1200, 1920);
     const cv::Size inferSize_ = cv::Size(640, 640);
     struct RoiState {
         bool     has_detection = false;

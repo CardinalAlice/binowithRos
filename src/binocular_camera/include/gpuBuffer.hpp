@@ -22,8 +22,8 @@ public:
     ImageGroup& getGroup(int slot_index);
 
     static constexpr int kGroupCount = 15;
-    static constexpr int kImageWidth = 1920;
-    static constexpr int kImageHeight = 1200;
+    static constexpr int kImageWidth = 1200;
+    static constexpr int kImageHeight = 1920;
     static constexpr int kImageType = CV_8UC3;
 
 private:
