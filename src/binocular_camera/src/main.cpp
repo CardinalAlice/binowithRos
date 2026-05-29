@@ -323,6 +323,7 @@ int main(int argc, char* argv[])
         false,
         repo_root / "data_gpu");
 
+
     std::thread subscriberThread = std::thread([&](){
         rclcpp::spin(node_subscriber);
     });

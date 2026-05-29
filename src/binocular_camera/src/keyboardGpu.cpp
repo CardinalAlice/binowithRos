@@ -1,4 +1,5 @@
 #include "keyboardGpu.hpp"
+#include "yolo.hpp"
 
 #include <iomanip>
 #include <iostream>
@@ -25,6 +26,7 @@ KeyboardGpu::KeyboardGpu(bool enable_src_window,
       enable_yolo_window_(enable_yolo_window),
       capture_root_(std::move(capture_root))
 {
+    YOLO::enableDebugDraw(enable_yolo_window_);
     if (!enable_src_window_ && !enable_corr_window_ && !enable_yolo_window_) {
         std::cout << "KeyboardGpu: 所有窗口已禁用，跳过初始化" << std::endl;
         return;

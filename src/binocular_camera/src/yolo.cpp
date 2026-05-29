@@ -358,13 +358,13 @@ void YOLO::postprocessBall(cv::Rect& result) {
         roi_state_.has_detection = false;
         roi_state_.bbox = cv::Rect();
         roi_state_.crop_rect = cv::Rect();
-        drawDetectionsOnLetteredMat({}, -1);
+        if (debug_draw_) drawDetectionsOnLetteredMat({}, -1);
         return;
     }
 
     auto best_it = std::max_element(scores.begin(), scores.end());
     int best_idx = static_cast<int>(std::distance(scores.begin(), best_it));
-    drawDetectionsOnLetteredMat(lettered_bboxes, best_idx);
+    if (debug_draw_) drawDetectionsOnLetteredMat(lettered_bboxes, best_idx);
     result = bboxes[best_idx];
     roi_state_.has_detection = true;
     roi_state_.bbox = result;

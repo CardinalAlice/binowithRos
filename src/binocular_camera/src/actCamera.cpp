@@ -242,8 +242,8 @@ void MindVision::frame_update(){
 	frameGpu_L.upload(rgb_frame[0], cv_stream_L);
 	frameGpu_R.upload(rgb_frame[1], cv_stream_R);
 
-    cv::cuda::rotate(frameGpu_L, frameGpu_L_rotate, cv::Size(1200, 1920), -90, 0, 0, cv::INTER_NEAREST, cv_stream_L);
-    cv::cuda::rotate(frameGpu_R, frameGpu_R_rotate, cv::Size(1200, 1920), -90, 0, 0, cv::INTER_NEAREST, cv_stream_R);
+    cv::cuda::rotate(frameGpu_L, frameGpu_L_rotate, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, cv_stream_L);
+    cv::cuda::rotate(frameGpu_R, frameGpu_R_rotate, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, cv_stream_R);
     cv_stream_L.waitForCompletion();
     cv_stream_R.waitForCompletion();
 }

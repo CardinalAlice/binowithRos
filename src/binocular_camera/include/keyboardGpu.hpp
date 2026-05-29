@@ -38,6 +38,7 @@ public:
                     const cv::Rect& left_crop_rect,
                     const cv::Rect& right_crop_rect);
     void pollUi();
+    bool isYoloWindowEnabled() const { return enable_yolo_window_; }
 
 private:
     enum StageKind {
