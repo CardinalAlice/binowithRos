@@ -18,7 +18,7 @@ public:
     ~YOLO();
 
 private:
-    const cv::Size srcSize_ = cv::Size(1920, 1200);
+    const cv::Size srcSize_ = cv::Size(1200, 1920);
     const cv::Size inferSize_ = cv::Size(640, 640);
     struct RoiState {
         bool     has_detection = false;
@@ -52,12 +52,14 @@ private:
     RoiState                     roi_state_;
     int                          num_labels_ = 1;
     float                        score_thres_ = 0.70f;
+    inline static bool           debug_draw_ = false;
 
 public:
     void detectBall(const cv::cuda::GpuMat& image, cv::Rect& result);
     void test(const cv::cuda::GpuMat& image, cv::Rect& result);
     cv::Rect getCropRect() const;
     void downloadLetteredMat(cv::Mat& output);
+    static void enableDebugDraw(bool v) { debug_draw_ = v; }
 
 
 private:

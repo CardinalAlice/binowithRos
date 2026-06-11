@@ -2,6 +2,7 @@
 #include "ticktock.h"
 #include <opencv2/cudaarithm.hpp>
 #include <opencv2/cudaimgproc.hpp>
+#include <opencv2/cudawarping.hpp>
 
 MindVision::MindVision():iStatus(-1),recorder4("采集帧率")
 {
@@ -57,7 +58,7 @@ void MindVision::camera_init(){
     
     // 枚举设备，并建立设备列表
     iStatus = CameraEnumerateDevice(tCameraEnumList, &iCameraCounts);
-	if (std::string(tCameraEnumList[0].acSn) != "044051820156") {
+	if (std::string(tCameraEnumList[0].acSn) != "044152120170") {
 		tCameraEnumList[2] = tCameraEnumList[0];
 		tCameraEnumList[0] = tCameraEnumList[1];
 		tCameraEnumList[1] = tCameraEnumList[2];
@@ -241,14 +242,8 @@ void MindVision::frame_update(){
 	frameGpu_L.upload(rgb_frame[0], cv_stream_L);
 	frameGpu_R.upload(rgb_frame[1], cv_stream_R);
 
-    // cv::cuda::cvtColor(frameGpu_L, frameGpu_L, cv::COLOR_BGR2BGRA, 0, cv_stream_L);
-    // cv::cuda::transpose(frameGpu_L, frameGpu_L_rotate, cv_stream_L);
-    // cv::cuda::flip(frameGpu_L_rotate, frameGpu_L_rotate, 1, cv_stream_L);
-    // cv::cuda::cvtColor(frameGpu_L_rotate, frameGpu_L_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_L);
-    // cv::cuda::cvtColor(frameGpu_R, frameGpu_R, cv::COLOR_BGR2BGRA, 0, cv_stream_R);
-    // cv::cuda::transpose(frameGpu_R, frameGpu_R_rotate, cv_stream_R);
-    // cv::cuda::flip(frameGpu_R_rotate, frameGpu_R_rotate, 1, cv_stream_R);
-    // cv::cuda::cvtColor(frameGpu_R_rotate, frameGpu_R_rotate, cv::COLOR_BGRA2BGR, 0, cv_stream_R);
+    cv::cuda::rotate(frameGpu_L, frameGpu_L_rotate, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, cv_stream_L);
+    cv::cuda::rotate(frameGpu_R, frameGpu_R_rotate, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, cv_stream_R);
     cv_stream_L.waitForCompletion();
     cv_stream_R.waitForCompletion();
 }
@@ -553,13 +548,15 @@ bool MindVision::autoAdjustCameraGain(float target_brightness, float gain_min, f
 	cameraSetAnalogGain(1, (auto_gain0 + auto_gain1) / 2);
 
     {
+        // CameraClearBuffer(hCamera[0]);
+        // CameraClearBuffer(hCamera[1]);
         CameraSoftTrigger(hCamera[0]);
         CameraSoftTrigger(hCamera[1]);
     }
-    frame_update();
 	auto now = std::chrono::high_resolution_clock::now();
 	auto duration = now.time_since_epoch();
 	auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+    frame_update();
 	this->timestampTrans[0] = ms - this->frameTimestamps[0];
 	this->timestampTrans[1] = ms - this->frameTimestamps[1];
 
