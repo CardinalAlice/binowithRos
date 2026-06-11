@@ -5,6 +5,8 @@ DepthCal::DepthCal()
 // ,recorder3("校正帧率")
 {
     calculate_remapping_matrix(imageSize);
+    intrinsics_L = getIntrinsics(Pl);
+    intrinsics_R = getIntrinsics(Pr);
     cu_mapLx = ::cv::cuda::GpuMat(mapLx);
     cu_mapLy = ::cv::cuda::GpuMat(mapLy);
     cu_mapRx = ::cv::cuda::GpuMat(mapRx);

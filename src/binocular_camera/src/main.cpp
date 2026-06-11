@@ -277,7 +277,7 @@ void bi_publish(DataInThreads& data) {
         //     calculator.Compensation_flag = true;
         // else
         //     calculator.Compensation_flag = false;
-        node_publisher->publish_ball_info(data.left_timestamp, data.x, data.y, data.z + 100, v_x, v_y, v_z);
+        node_publisher->publish_ball_info(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z);
     }
     node_publisher->record_ball_info(data.left_timestamp, data.x, data.y, data.z, v_x, v_y, v_z);
     // {

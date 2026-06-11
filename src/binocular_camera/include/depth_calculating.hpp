@@ -144,8 +144,8 @@ private:
 
     // Recorder recorder3;
     double baseline = cv::norm(T);
-    CameraIntrinsics intrinsics_L = getIntrinsics(cameraMatrixL);
-    CameraIntrinsics intrinsics_R = getIntrinsics(cameraMatrixR);
+    CameraIntrinsics intrinsics_L;
+    CameraIntrinsics intrinsics_R;
     const float camera_yaw = 29.7;
 
     const double ball_diameter = 210; // 球的直径，单位mm
