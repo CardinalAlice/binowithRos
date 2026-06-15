@@ -7,6 +7,7 @@
 #include <functional>
 #include <mutex>
 #include <opencv4/opencv2/opencv.hpp>
+#include <pthread.h>
 #include <string>
 #include <thread>
 
@@ -33,7 +34,8 @@ public:
                ThreadChannel<Data>* output_channel,
                std::function<void(Data&)> process_func,
                std::atomic<bool>& should_exit,
-               ThreadPolicy policy = ThreadPolicy::JOIN)
+               ThreadPolicy policy = ThreadPolicy::JOIN,
+               int cpu_core = -1)
         : input_channel_(input_channel),
           output_channel_(output_channel),
           process_func_(process_func),
@@ -41,6 +43,13 @@ public:
           should_exit_(should_exit)
     {
         thread_ = std::thread(&AutoThread::run, this);
+        if (cpu_core >= 0)
+        {
+            cpu_set_t cpuset;
+            CPU_ZERO(&cpuset);
+            CPU_SET(cpu_core, &cpuset);
+            pthread_setaffinity_np(thread_.native_handle(), sizeof(cpu_set_t), &cpuset);
+        }
         if(policy_ == ThreadPolicy::DETACH)
         {
             thread_.detach();

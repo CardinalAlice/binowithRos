@@ -128,6 +128,8 @@ struct DataInThreads
   gpuBuffer* gpu_buffer_owner = nullptr;
   cv::cuda::GpuMat* left_src_gpu = nullptr;
   cv::cuda::GpuMat* right_src_gpu = nullptr;
+  cv::cuda::GpuMat* left_src_R_gpu = nullptr;
+  cv::cuda::GpuMat* right_src_R_gpu = nullptr;
   cv::cuda::GpuMat* left_corr_gpu = nullptr;
   cv::cuda::GpuMat* right_corr_gpu = nullptr;
   cv::Mat left_resized;
