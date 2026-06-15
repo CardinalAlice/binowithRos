@@ -176,8 +176,8 @@ void bi_preprocess(DataInThreads& data)
     }
 
     depth_cal.stereo_correction(
-        *data.left_src_gpu,
-        *data.right_src_gpu,
+        *data.left_src_R_gpu,
+        *data.right_src_R_gpu,
         *data.left_corr_gpu,
         *data.right_corr_gpu);
 
