@@ -10,6 +10,8 @@ public:
     struct ImageGroup {
         cv::cuda::GpuMat left_src;
         cv::cuda::GpuMat right_src;
+        cv::cuda::GpuMat left_src_rotate;
+        cv::cuda::GpuMat right_src_rotate;
         cv::cuda::GpuMat left_corr;
         cv::cuda::GpuMat right_corr;
     };

@@ -36,7 +36,11 @@ public:
     inline Mat get_disparity()const{return disparity_matrix;}
     inline Mat get_rectifyImageL()const{return rectifyImageL;}
     inline Mat get_rectifyImageR()const{return rectifyImageR;}
+    inline cv::cuda::Stream& stream_left(){return stream_left_;}
+    inline cv::cuda::Stream& stream_right(){return stream_right_;}
+
 private:
+    cv::cuda::Stream stream_left_ , stream_right_;
     // Mat cameraMatrixL = (Mat_<double>(3, 3) <<
     //     1.28047549e+03, 0.00000000e+00, 9.74553934e+02,
     //     0.00000000e+00, 1.28000807e+03, 6.28167690e+02,
@@ -160,7 +164,6 @@ private:
     Mat disparity_matrix;                   // 计算出的视差矩阵
 
     cv::cuda::GpuMat cu_mapRx, cu_mapRy, cu_mapLx, cu_mapLy;         //cuda加速的映射表
-    cv::cuda::Stream stream_left_ , stream_right_;
     cv::cuda::GpuMat srcGpuMatL_, srcGpuMatR_;
     cv::cuda::GpuMat dstGpuMatL_, dstGpuMatR_;
 

@@ -113,13 +113,15 @@ void bi_update(DataInThreads& data) {
     auto& group = gpu_buffer.getGroup(data.gpu_slot);
     data.gpu_buffer_owner = &gpu_buffer;
 
-    mvcamera.frameGpu_L_rotate.copyTo(group.left_src);
-    mvcamera.frameGpu_R_rotate.copyTo(group.right_src);
+    mvcamera.frameGpu_L.copyTo(group.left_src);
+    mvcamera.frameGpu_R.copyTo(group.right_src);
 
     data.left_src_gpu = &group.left_src;
     data.right_src_gpu = &group.right_src;
     data.left_corr_gpu = &group.left_corr;
     data.right_corr_gpu = &group.right_corr;
+    data.left_src_R_gpu = &group.left_src_rotate;
+    data.right_src_R_gpu = &group.right_src_rotate;
 
     data.left_timestamp = mvcamera.frameTimestamps[0] + mvcamera.timestampTrans[0];
     data.right_timestamp = mvcamera.frameTimestamps[1] + mvcamera.timestampTrans[1];
@@ -136,10 +138,6 @@ void bi_update(DataInThreads& data) {
         std::cout << "[Warning] 2个摄像机未成功连接!!!" << std::endl;
         data.releaseGpuSlot();
         should_exit = true;
-    }
-
-    if (keyboard_gpu) {
-        keyboard_gpu->submitSrc(*data.left_src_gpu, *data.right_src_gpu);
     }
 
     // if (!data.left_src.empty() && !data.right_src.empty()) {
@@ -169,6 +167,14 @@ void bi_preprocess(DataInThreads& data)
         data.releaseGpuSlot();
         return;
     }
+
+    cv::cuda::rotate(*data.left_src_gpu, *data.left_src_R_gpu, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, depth_cal.stream_left());
+    cv::cuda::rotate(*data.right_src_gpu, *data.right_src_R_gpu, cv::Size(1200, 1920), -90, 1200, 0, cv::INTER_NEAREST, depth_cal.stream_right());
+
+    if (keyboard_gpu) {
+        keyboard_gpu->submitSrc(*data.left_src_R_gpu, *data.right_src_R_gpu);
+    }
+
     depth_cal.stereo_correction(
         *data.left_src_gpu,
         *data.right_src_gpu,
@@ -332,7 +338,7 @@ int main(int argc, char* argv[])
     {
         // Timer timer(std::chrono::milliseconds(1000), get_fps);
         // // timer.start();
-        AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit, ThreadPolicy::JOIN, 8);
+        AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit, ThreadPolicy::JOIN, 9);
         AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit, ThreadPolicy::JOIN, 7);
         AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit, ThreadPolicy::JOIN, 6);
         AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit, ThreadPolicy::JOIN, 5);
