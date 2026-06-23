@@ -39,7 +39,7 @@ public:
     inline Mat get_disparity()const{return disparity_matrix;}
     inline Mat get_rectifyImageL()const{return rectifyImageL;}
     inline Mat get_rectifyImageR()const{return rectifyImageR;}
-    void setYawCalibrator(YawCalibrator* yc) { yaw_calibrator_ = yc; }
+    inline void setYawCalibrator(YawCalibrator* yc) { yaw_calibrator_ = yc; }
     inline cv::cuda::Stream& stream_left(){return stream_left_;}
     inline cv::cuda::Stream& stream_right(){return stream_right_;}
 

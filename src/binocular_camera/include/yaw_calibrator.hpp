@@ -21,6 +21,8 @@ public:
                        const std::vector<cv::Rect>& right_rects);
 
 private:
+    void resetOnAbort(const char* reason);
+
     float camera_yaw_deg_;
     int   iteration_count_ = 0;
     int   failure_count_ = 0;

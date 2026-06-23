@@ -1,12 +1,20 @@
-#include "yaw_calibrator.hpp"
-#include "depth_calculating.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 
+#include "yaw_calibrator.hpp"
+#include "depth_calculating.hpp"
+
 YawCalibrator::YawCalibrator(float initial_yaw_deg)
     : camera_yaw_deg_(initial_yaw_deg) {}
+
+void YawCalibrator::resetOnAbort(const char* reason) {
+    std::cerr << "[Warning] Yaw calibration aborted: " << reason
+              << " for " << kMaxFailures << " consecutive frames" << std::endl;
+    iteration_count_ = 0;
+    failure_count_ = 0;
+    calibration_enabled_ = false;
+}
 
 bool YawCalibrator::calibrateStep(DepthCal& depth,
                                   const std::vector<cv::Rect>& left_rects,
@@ -16,11 +24,7 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
     if (left_rects.size() < 2 || right_rects.size() < 2) {
         ++failure_count_;
         if (failure_count_ >= kMaxFailures) {
-            std::cerr << "[Warning] Yaw calibration aborted: insufficient rects for "
-                      << kMaxFailures << " consecutive frames" << std::endl;
-            iteration_count_ = 0;
-            failure_count_ = 0;
-            calibration_enabled_ = false;
+            resetOnAbort("insufficient rects");
             return true;
         }
         return false;
@@ -47,42 +51,31 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
 
     float x1, y1, z1, x2, y2, z2;
     if (!depth.computeWorldCoords(
-            cv::Rect2f(near_left), cv::Rect2f(near_right), x1, y1, z1)) {
-        goto fail_triangulation;
-    }
-    if (!depth.computeWorldCoords(
+            cv::Rect2f(near_left), cv::Rect2f(near_right), x1, y1, z1) ||
+        !depth.computeWorldCoords(
             cv::Rect2f(far_left), cv::Rect2f(far_right), x2, y2, z2)) {
-        goto fail_triangulation;
+        ++failure_count_;
+        if (failure_count_ >= kMaxFailures) {
+            resetOnAbort("triangulation failed");
+            return true;
+        }
+        return false;
     }
 
     failure_count_ = 0;
 
-    {
-        float delta = std::atan2(y1 - y2, z2 - z1);
-        float delta_deg = delta * 180.0f / static_cast<float>(M_PI);
-        if (std::abs(delta_deg) > 1.0f) {
-            std::cerr << "[Warning] Yaw correction delta exceeds 1 deg: "
-                      << delta_deg << " deg" << std::endl;
-        }
-        camera_yaw_deg_ += delta_deg;
+    float delta = std::atan2(y1 - y2, z2 - z1);
+    float delta_deg = delta * 180.0f / static_cast<float>(M_PI);
+    if (std::abs(delta_deg) > 1.0f) {
+        std::cerr << "[Warning] Yaw correction delta exceeds 1 deg: "
+                  << delta_deg << " deg" << std::endl;
     }
+    camera_yaw_deg_ += delta_deg;
     ++iteration_count_;
 
     if (iteration_count_ >= kMaxIterations) {
         std::cout << "[YawCalib] Calibration done, new yaw = "
                   << camera_yaw_deg_ << " deg" << std::endl;
-        iteration_count_ = 0;
-        failure_count_ = 0;
-        calibration_enabled_ = false;
-        return true;
-    }
-    return false;
-
-fail_triangulation:
-    ++failure_count_;
-    if (failure_count_ >= kMaxFailures) {
-        std::cerr << "[Warning] Yaw calibration aborted: triangulation failed for "
-                  << kMaxFailures << " consecutive frames" << std::endl;
         iteration_count_ = 0;
         failure_count_ = 0;
         calibration_enabled_ = false;
