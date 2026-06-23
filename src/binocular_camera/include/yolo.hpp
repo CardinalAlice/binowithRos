@@ -58,7 +58,7 @@ private:
 
 public:
     std::vector<det::Object> detectBall(const cv::cuda::GpuMat& image, bool enableCrop);
-    void getDetections(const cv::cuda::GpuMat& image, std::vector<cv::Rect>& results, int maxCount, bool enableCrop);
+    void getDetections(const cv::cuda::GpuMat& image, int maxCount, bool enableCrop, std::vector<cv::Rect>& results);
     cv::Rect getCropRect() const;
     void downloadLetteredMat(cv::Mat& output);
     static void enableDebugDraw(bool v) { debug_draw_ = v; }

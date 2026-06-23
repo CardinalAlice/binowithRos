@@ -221,8 +221,8 @@ void bi_recognize(DataInThreads& data)
         return;
     }
 
-    gpu_left->getDetections(*data.left_corr_gpu, left_rects, 1, true);
-    gpu_right->getDetections(*data.right_corr_gpu, right_rects, 1, true);
+    gpu_left->getDetections(*data.left_corr_gpu, 1, true, left_rects);
+    gpu_right->getDetections(*data.right_corr_gpu, 1, true, right_rects);
     cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
     cv::Rect right_rect = right_rects.empty() ? cv::Rect() : right_rects[0];
     left_crop_rect = gpu_left->getCropRect();

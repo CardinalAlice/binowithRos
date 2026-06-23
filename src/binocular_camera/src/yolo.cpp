@@ -172,9 +172,7 @@ void YOLO::preprocess(const cv::cuda::GpuMat &srcImg, bool enableCrop) {
             nvinfer1::Dims4(1, 3, inferSize_.height, inferSize_.width));
     }
 
-    if (enableCrop && cropAndRoi(srcImg)) {
-        // cropped successfully
-    } else {
+    if (!enableCrop || !cropAndRoi(srcImg)) {
         letterbox(srcImg);
     }
     blobInGpu(letteredMat_);
@@ -391,10 +389,10 @@ std::vector<det::Object> YOLO::postprocessBall() {
     return objects;
 }
 
-void YOLO::getDetections(const cv::cuda::GpuMat &srcImg, std::vector<cv::Rect>& results, int maxCount, bool enableCrop) {
+void YOLO::getDetections(const cv::cuda::GpuMat &image, int maxCount, bool enableCrop, std::vector<cv::Rect>& results) {
     results.clear();
     if (maxCount <= 0) return;
-    auto objects = detectBall(srcImg, enableCrop);
+    auto objects = detectBall(image, enableCrop);
     int count = std::min(maxCount, static_cast<int>(objects.size()));
     for (int i = 0; i < count; ++i) {
         const auto& obj = objects[i];
