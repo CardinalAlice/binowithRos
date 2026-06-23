@@ -148,13 +148,13 @@ YOLO::~YOLO() {
     }
 }
 
-std::vector<det::Object> YOLO::detectBall(const cv::cuda::GpuMat &image) {
-    preprocess(image);
+std::vector<det::Object> YOLO::detectBall(const cv::cuda::GpuMat &image, bool enableCrop) {
+    preprocess(image, enableCrop);
     infer();
     return postprocessBall();
 }
 
-void YOLO::preprocess(const cv::cuda::GpuMat &srcImg) {
+void YOLO::preprocess(const cv::cuda::GpuMat &srcImg, bool enableCrop) {
     if (srcImg.empty()) {
         throw std::invalid_argument("YOLO::preprocess received an empty image.");
     }
@@ -172,7 +172,9 @@ void YOLO::preprocess(const cv::cuda::GpuMat &srcImg) {
             nvinfer1::Dims4(1, 3, inferSize_.height, inferSize_.width));
     }
 
-    if (!cropAndRoi(srcImg)) {
+    if (enableCrop && cropAndRoi(srcImg)) {
+        // cropped successfully
+    } else {
         letterbox(srcImg);
     }
     blobInGpu(letteredMat_);
@@ -389,17 +391,18 @@ std::vector<det::Object> YOLO::postprocessBall() {
     return objects;
 }
 
-void YOLO::getBestDetection(const cv::cuda::GpuMat &srcImg, cv::Rect &result) {
-    auto objects = detectBall(srcImg);
-    if (objects.empty()) {
-        result = cv::Rect();
-    } else {
-        const auto& best = objects.front();
-        result = cv::Rect(
-            static_cast<int>(best.rect.x),
-            static_cast<int>(best.rect.y),
-            static_cast<int>(best.rect.width),
-            static_cast<int>(best.rect.height));
+void YOLO::getDetections(const cv::cuda::GpuMat &srcImg, std::vector<cv::Rect>& results, int maxCount, bool enableCrop) {
+    results.clear();
+    if (maxCount <= 0) return;
+    auto objects = detectBall(srcImg, enableCrop);
+    int count = std::min(maxCount, static_cast<int>(objects.size()));
+    for (int i = 0; i < count; ++i) {
+        const auto& obj = objects[i];
+        results.emplace_back(
+            static_cast<int>(obj.rect.x),
+            static_cast<int>(obj.rect.y),
+            static_cast<int>(obj.rect.width),
+            static_cast<int>(obj.rect.height));
     }
 }
 

@@ -57,15 +57,15 @@ private:
     inline static bool           debug_draw_ = false;
 
 public:
-    std::vector<det::Object> detectBall(const cv::cuda::GpuMat& image);
-    void getBestDetection(const cv::cuda::GpuMat& image, cv::Rect& result);
+    std::vector<det::Object> detectBall(const cv::cuda::GpuMat& image, bool enableCrop);
+    void getDetections(const cv::cuda::GpuMat& image, std::vector<cv::Rect>& results, int maxCount, bool enableCrop);
     cv::Rect getCropRect() const;
     void downloadLetteredMat(cv::Mat& output);
     static void enableDebugDraw(bool v) { debug_draw_ = v; }
 
 
 private:
-    void preprocess(const cv::cuda::GpuMat& srcImg);
+    void preprocess(const cv::cuda::GpuMat& srcImg, bool enableCrop);
     bool cropAndRoi(const cv::cuda::GpuMat& srcImg);
     void letterbox(const cv::cuda::GpuMat& srcImg);
     void blobInGpu(const cv::cuda::GpuMat& srcImg);

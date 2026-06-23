@@ -213,15 +213,18 @@ void bi_recognize(DataInThreads& data)
             frame_count = 0;
         }
     }
-    cv::Rect left_rect, right_rect, left_crop_rect, right_crop_rect;
+    std::vector<cv::Rect> left_rects, right_rects;
+    cv::Rect left_crop_rect, right_crop_rect;
     if (data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
         std::cout << "[Warning] Rectified GPU image pointers are not initialized." << std::endl;
         should_exit = true;
         return;
     }
 
-    gpu_left->getBestDetection(*data.left_corr_gpu, left_rect);
-    gpu_right->getBestDetection(*data.right_corr_gpu, right_rect);
+    gpu_left->getDetections(*data.left_corr_gpu, left_rects, 1, true);
+    gpu_right->getDetections(*data.right_corr_gpu, right_rects, 1, true);
+    cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
+    cv::Rect right_rect = right_rects.empty() ? cv::Rect() : right_rects[0];
     left_crop_rect = gpu_left->getCropRect();
     right_crop_rect = gpu_right->getCropRect();
 
