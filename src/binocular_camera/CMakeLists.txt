@@ -126,6 +126,7 @@ add_executable(binocular_camera
         src/gpuBuffer.cpp
         src/keyboardGpu.cpp
         src/yolo.cpp
+        src/yaw_calibrator.cpp
 )
 
 

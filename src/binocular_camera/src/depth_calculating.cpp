@@ -107,9 +107,49 @@ bool DepthCal::stereo_correction(const cv::cuda::GpuMat& input_img_l,
     return true;
 }
 
+bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f& right_rect,
+                                 float& x, float& y, float& z) const {
+    if (left_rect.empty() || right_rect.empty()) {
+        x = 0.0f; y = 0.0f; z = 0.0f;
+        return false;
+    }
+
+    float left_x = left_rect.x + left_rect.width / 2.0f;
+    float left_y = left_rect.y + left_rect.height / 2.0f;
+    float right_x = right_rect.x + right_rect.width / 2.0f;
+
+    const float disp = left_x - right_x;
+    if (disp < 1e-6f) {
+        x = 0.0f; y = 0.0f; z = 0.0f;
+        return false;
+    }
+
+    const float disp_corr =
+        4.30154357e-12f * std::pow(disp, 5) - 9.10137786e-09f * std::pow(disp, 4) +
+        6.87786261e-06f * std::pow(disp, 3) - 2.19596762e-03f * std::pow(disp, 2) +
+        1.32122789e+00f * disp - 1.52493279e+01f;
+
+    const float f_avg = static_cast<float>((intrinsics_L.fx + intrinsics_R.fx) / 2.0);
+    const float z_cam = f_avg * static_cast<float>(baseline) / disp_corr;
+    const float x_cam = (left_x - static_cast<float>(intrinsics_L.cx)) * z_cam /
+                        static_cast<float>(intrinsics_L.fx);
+    const float y_cam = (static_cast<float>(intrinsics_L.cy) - left_y) * z_cam /
+                        static_cast<float>(intrinsics_L.fy);
+
+    float yaw_rad = (yaw_calibrator_ != nullptr)
+        ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
+        : 0.0f;
+
+    x = x_cam;
+    y = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;
+    z = -std::sin(yaw_rad) * y_cam + std::cos(yaw_rad) * z_cam;
+    return true;
+}
+
 void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect)
 {
-    if (left_rect.empty() || right_rect.empty()) {
+    float x, y, z;
+    if (!computeWorldCoords(left_rect, right_rect, x, y, z)) {
         data.left_obj_x = 0.0f;
         data.left_obj_y = 0.0f;
         data.right_obj_x = 0.0f;
@@ -120,45 +160,14 @@ void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect
         return;
     }
 
-    // std::cout << left_rect.x << "," << left_rect.y << "," << left_rect.width << "," << left_rect.height << std::endl;
-    // std::cout << right_rect.x << "," << right_rect.y << "," << right_rect.width << "," << right_rect.height << std::endl;
-
     data.left_obj_x = left_rect.x + left_rect.width / 2;
     data.left_obj_y = left_rect.y + left_rect.height / 2;
     data.right_obj_x = right_rect.x + right_rect.width / 2;
     data.right_obj_y = right_rect.y + right_rect.height / 2;
 
-    const float disp = data.left_obj_x - data.right_obj_x;
-    if (disp < 1e-6f)
-    {
-        std::cout << "[Warning] 视差为负，左右相机反了或出现误识别" << std::endl;
-        data.x = 0.0f;
-        data.y = 0.0f;
-        data.z = 0.0f;
-        return;
-    }
-    
-    // std::cout << disp <<std::endl;
-    // 5阶多项式拟合，补偿视差
-    const float disp_corr =
-        4.30154357e-12f * std::pow(disp, 5) - 9.10137786e-09f * std::pow(disp, 4) +
-        6.87786261e-06f * std::pow(disp, 3) - 2.19596762e-03f * std::pow(disp, 2) +
-        1.32122789e+00f * disp - 1.52493279e+01f;
-
-    const float f_avg = static_cast<float>((intrinsics_L.fx + intrinsics_R.fx) / 2.0);
-    const float z = f_avg * static_cast<float>(baseline) / disp_corr;
-    const float x = (data.left_obj_x - static_cast<float>(intrinsics_L.cx)) * z /
-                    static_cast<float>(intrinsics_L.fx);
-    const float y = (static_cast<float>(intrinsics_L.cy) - data.left_obj_y) * z /
-                    static_cast<float>(intrinsics_L.fy);
-
-    float yaw_cam = camera_yaw * static_cast<float>(M_PI) / 180.0f;
     data.x = x;
-    data.y = cos(yaw_cam) * y + sin(yaw_cam) * z;
-    data.z = - sin(yaw_cam) * y + cos(yaw_cam) * z;
-    float DisToOrigin = std::sqrt(x * x + y * y + z * z);
-    // std::cout << DisToOrigin << std::endl;
-    // std::cout << "(" << data.x << ", " << data.y << ", " << data.z << ", " << DisToOrigin << ")" << std::endl;
+    data.y = y;
+    data.z = z;
 
     //平移到底盘中心
     data.x -= 470;

@@ -36,6 +36,7 @@
 // #include "serial.hpp"
 #include "yolo.hpp"
 #include "gpuBuffer.hpp"
+#include "yaw_calibrator.hpp"
 
 #define GET_TIME
 
@@ -44,6 +45,7 @@ using namespace std;
 atomic<bool> should_exit(false);
 
 MindVision mvcamera;
+YawCalibrator yaw_calibrator;
 DepthCal depth_cal;
 YOLO *gpu_left;
 YOLO *gpu_right;
@@ -324,6 +326,7 @@ int main(int argc, char* argv[])
  
     gpu_left = new YOLO(engine_file_path);
     gpu_right = new YOLO(engine_file_path);
+    depth_cal.setYawCalibrator(&yaw_calibrator);
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(
