@@ -3,6 +3,7 @@
 
 #include "common.hpp"
 
+#include <numeric>
 #include <string>
 #include <vector>
 #include <NvInfer.h>
@@ -52,11 +53,12 @@ private:
     RoiState                     roi_state_;
     int                          num_labels_ = 1;
     float                        score_thres_ = 0.70f;
+    float                        iou_thres_ = 0.45f;
     inline static bool           debug_draw_ = false;
 
 public:
-    void detectBall(const cv::cuda::GpuMat& image, cv::Rect& result);
-    void test(const cv::cuda::GpuMat& image, cv::Rect& result);
+    std::vector<det::Object> detectBall(const cv::cuda::GpuMat& image);
+    void getBestDetection(const cv::cuda::GpuMat& image, cv::Rect& result);
     cv::Rect getCropRect() const;
     void downloadLetteredMat(cv::Mat& output);
     static void enableDebugDraw(bool v) { debug_draw_ = v; }
@@ -68,9 +70,13 @@ private:
     void letterbox(const cv::cuda::GpuMat& srcImg);
     void blobInGpu(const cv::cuda::GpuMat& srcImg);
     void infer();
-    void postprocessBall(cv::Rect& result);
+    std::vector<det::Object> postprocessBall();
     void drawDetectionsOnLetteredMat(const std::vector<cv::Rect>& lettered_bboxes,
                                      int best_idx);
+    float computeIoU(const cv::Rect& a, const cv::Rect& b) const;
+    std::vector<int> nms(const std::vector<cv::Rect>& bboxes,
+                         const std::vector<float>& scores,
+                         float iou_threshold) const;
 };
 
 #endif //BINOCULAR_CAMERA_YOLOCUDA_HPP

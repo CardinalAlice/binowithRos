@@ -220,8 +220,8 @@ void bi_recognize(DataInThreads& data)
         return;
     }
 
-    gpu_left->test(*data.left_corr_gpu, left_rect);
-    gpu_right->test(*data.right_corr_gpu, right_rect);
+    gpu_left->getBestDetection(*data.left_corr_gpu, left_rect);
+    gpu_right->getBestDetection(*data.right_corr_gpu, right_rect);
     left_crop_rect = gpu_left->getCropRect();
     right_crop_rect = gpu_right->getCropRect();
 
