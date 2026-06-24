@@ -223,8 +223,15 @@ void bi_recognize(DataInThreads& data)
         return;
     }
 
-    gpu_left->getDetections(*data.left_corr_gpu, 1, true, left_rects);
-    gpu_right->getDetections(*data.right_corr_gpu, 1, true, right_rects);
+    const bool calibration_enabled = yaw_calibrator.calibrationEnabled().load();
+    const int max_detections = calibration_enabled ? 5 : 1;
+    gpu_left->getDetections(*data.left_corr_gpu, max_detections, true, left_rects);
+    gpu_right->getDetections(*data.right_corr_gpu, max_detections, true, right_rects);
+
+    if (calibration_enabled) {
+        yaw_calibrator.calibrateStep(depth_cal, left_rects, right_rects);
+    }
+
     cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
     cv::Rect right_rect = right_rects.empty() ? cv::Rect() : right_rects[0];
     left_crop_rect = gpu_left->getCropRect();
