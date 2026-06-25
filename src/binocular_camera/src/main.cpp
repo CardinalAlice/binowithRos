@@ -36,6 +36,7 @@
 // #include "serial.hpp"
 #include "yolo.hpp"
 #include "gpuBuffer.hpp"
+#include "yaw_calibrator.hpp"
 
 #define GET_TIME
 
@@ -44,6 +45,7 @@ using namespace std;
 atomic<bool> should_exit(false);
 
 MindVision mvcamera;
+YawCalibrator yaw_calibrator;
 DepthCal depth_cal;
 YOLO *gpu_left;
 YOLO *gpu_right;
@@ -176,8 +178,8 @@ void bi_preprocess(DataInThreads& data)
     }
 
     depth_cal.stereo_correction(
-        *data.left_src_gpu,
-        *data.right_src_gpu,
+        *data.left_src_R_gpu,
+        *data.right_src_R_gpu,
         *data.left_corr_gpu,
         *data.right_corr_gpu);
 
@@ -213,15 +215,25 @@ void bi_recognize(DataInThreads& data)
             frame_count = 0;
         }
     }
-    cv::Rect left_rect, right_rect, left_crop_rect, right_crop_rect;
+    std::vector<cv::Rect> left_rects, right_rects;
+    cv::Rect left_crop_rect, right_crop_rect;
     if (data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
         std::cout << "[Warning] Rectified GPU image pointers are not initialized." << std::endl;
         should_exit = true;
         return;
     }
 
-    gpu_left->test(*data.left_corr_gpu, left_rect);
-    gpu_right->test(*data.right_corr_gpu, right_rect);
+    const bool calibration_enabled = yaw_calibrator.calibrationEnabled().load();
+    const int max_detections = calibration_enabled ? 5 : 1;
+    gpu_left->getDetections(*data.left_corr_gpu, max_detections, true, left_rects);
+    gpu_right->getDetections(*data.right_corr_gpu, max_detections, true, right_rects);
+
+    if (calibration_enabled) {
+        yaw_calibrator.calibrateStep(depth_cal, left_rects, right_rects);
+    }
+
+    cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
+    cv::Rect right_rect = right_rects.empty() ? cv::Rect() : right_rects[0];
     left_crop_rect = gpu_left->getCropRect();
     right_crop_rect = gpu_right->getCropRect();
 
@@ -321,13 +333,18 @@ int main(int argc, char* argv[])
  
     gpu_left = new YOLO(engine_file_path);
     gpu_right = new YOLO(engine_file_path);
+    depth_cal.setYawCalibrator(&yaw_calibrator);
+    std::string yaw_path = (std::filesystem::path(engine_file_path).parent_path() / "yaw_calib.txt").string();
+    yaw_calibrator.loadYaw(yaw_path);
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(
         false,
         false,
         false,
-        repo_root / "data_gpu");
+        repo_root / "data_gpu",
+        []() { yaw_calibrator.calibrationEnabled() = true; });
+
 
 
     std::thread subscriberThread = std::thread([&](){

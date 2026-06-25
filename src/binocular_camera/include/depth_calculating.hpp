@@ -8,6 +8,7 @@
 #include <frecord.hpp>
 #include <cuda_runtime.h>
 #include <opencv2/cudawarping.hpp>
+#include "yaw_calibrator.hpp"
 
 
 using namespace std;
@@ -29,6 +30,8 @@ public:
                            cv::cuda::GpuMat& output_img_l,
                            cv::cuda::GpuMat& output_img_r);
     void dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect);
+    bool computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f& right_rect,
+                            float& x, float& y, float& z) const;
     
 
     bool stereo_match(const Mat& input_img_l, const Mat& input_img_r, Mat& disparity_matrix, cv::Size& cropped_size);
@@ -36,6 +39,7 @@ public:
     inline Mat get_disparity()const{return disparity_matrix;}
     inline Mat get_rectifyImageL()const{return rectifyImageL;}
     inline Mat get_rectifyImageR()const{return rectifyImageR;}
+    inline void setYawCalibrator(YawCalibrator* yc) { yaw_calibrator_ = yc; }
     inline cv::cuda::Stream& stream_left(){return stream_left_;}
     inline cv::cuda::Stream& stream_right(){return stream_right_;}
 
@@ -150,7 +154,7 @@ private:
     double baseline = cv::norm(T);
     CameraIntrinsics intrinsics_L;
     CameraIntrinsics intrinsics_R;
-    const float camera_yaw = 29.7;
+    YawCalibrator* yaw_calibrator_ = nullptr;
 
     const double ball_diameter = 210; // 球的直径，单位mm
     const int imageWidth = 1200; // 原始图像的宽
