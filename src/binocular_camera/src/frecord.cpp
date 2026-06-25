@@ -151,6 +151,8 @@ DataInThreads::DataInThreads(DataInThreads&& other) noexcept
       gpu_buffer_owner(other.gpu_buffer_owner),
       left_src_gpu(other.left_src_gpu),
       right_src_gpu(other.right_src_gpu),
+      left_src_R_gpu(other.left_src_R_gpu),
+      right_src_R_gpu(other.right_src_R_gpu),
       left_corr_gpu(other.left_corr_gpu),
       left_src_R_gpu(other.left_src_R_gpu),
       right_src_R_gpu(other.right_src_R_gpu),
