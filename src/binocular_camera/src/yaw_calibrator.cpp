@@ -179,9 +179,14 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
 
     failure_count_ = 0;
 
-    if (std::abs(delta_deg) > 1.0f) {
-        std::cerr << "[Warning] Yaw correction delta exceeds 1 deg: "
-                  << delta_deg << " deg" << std::endl;
+    if (delta_deg > kMaxDeltaPerStepDeg) {
+        std::cerr << "[Warning] Yaw correction delta clamped: "
+                  << delta_deg << " -> " << kMaxDeltaPerStepDeg << " deg" << std::endl;
+        delta_deg = kMaxDeltaPerStepDeg;
+    } else if (delta_deg < -kMaxDeltaPerStepDeg) {
+        std::cerr << "[Warning] Yaw correction delta clamped: "
+                  << delta_deg << " -> -" << kMaxDeltaPerStepDeg << " deg" << std::endl;
+        delta_deg = -kMaxDeltaPerStepDeg;
     }
     delta_samples_.push_back(delta_deg);
 

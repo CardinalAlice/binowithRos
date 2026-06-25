@@ -54,6 +54,7 @@ private:
     static constexpr int kMaxFailures = 10;
     static constexpr int kMaxTotalFrames = 200;
     static constexpr float kConvergenceThreshDeg = 0.05f;
+    static constexpr float kMaxDeltaPerStepDeg = 1.0f;
 };
 
 #endif
