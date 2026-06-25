@@ -2,6 +2,7 @@
 #define BINOCULAR_CAMERA_YAW_CALIBRATOR_HPP
 
 #include <atomic>
+#include <string>
 #include <vector>
 #include <opencv2/core/types.hpp>
 
@@ -12,6 +13,8 @@ public:
     explicit YawCalibrator(float initial_yaw_deg = 29.7f);
 
     float getYawDeg() const { return camera_yaw_deg_; }
+
+    bool loadYaw(const std::string& filepath);
 
     std::atomic<bool>& calibrationEnabled() { return calibration_enabled_; }
 
@@ -26,6 +29,7 @@ private:
     };
 
     void setYawDeg(float deg) { camera_yaw_deg_ = deg; }
+    void saveYaw() const;
     void resetOnAbort(const char* reason);
 
     bool matchDetections(const std::vector<cv::Rect>& left_rects,
@@ -38,6 +42,7 @@ private:
                          const MatchedPair& far_pair,
                          float& delta_deg) const;
 
+    std::string calib_file_path_;  // set by loadYaw()
     float camera_yaw_deg_;
     int   calibration_round_ = 0;
     int   failure_count_ = 0;

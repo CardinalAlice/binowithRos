@@ -334,6 +334,8 @@ int main(int argc, char* argv[])
     gpu_left = new YOLO(engine_file_path);
     gpu_right = new YOLO(engine_file_path);
     depth_cal.setYawCalibrator(&yaw_calibrator);
+    std::string yaw_path = (std::filesystem::path(engine_file_path).parent_path() / "yaw_calib.txt").string();
+    yaw_calibrator.loadYaw(yaw_path);
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(

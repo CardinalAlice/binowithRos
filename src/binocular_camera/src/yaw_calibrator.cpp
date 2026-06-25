@@ -1,13 +1,48 @@
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <limits>
+#include <string>
 
 #include "yaw_calibrator.hpp"
 #include "depth_calculating.hpp"
 
 YawCalibrator::YawCalibrator(float initial_yaw_deg)
     : camera_yaw_deg_(initial_yaw_deg) {}
+
+bool YawCalibrator::loadYaw(const std::string& filepath) {
+    calib_file_path_ = filepath;
+    std::ifstream ifs(filepath);
+    if (!ifs.is_open()) {
+        std::cout << "[YawCalib] No calibration file, using default yaw = "
+                  << camera_yaw_deg_ << " deg" << std::endl;
+        return false;
+    }
+    float val;
+    if (!(ifs >> val)) {
+        std::cerr << "[Warning] Failed to parse yaw calibration file, "
+                     "using default yaw = "
+                  << camera_yaw_deg_ << " deg" << std::endl;
+        return false;
+    }
+    camera_yaw_deg_ = val;
+    std::cout << "[YawCalib] Loaded yaw from file: " << val << " deg" << std::endl;
+    return true;
+}
+
+void YawCalibrator::saveYaw() const {
+    if (calib_file_path_.empty()) { return; }
+    std::ofstream ofs(calib_file_path_);
+    if (!ofs.is_open()) {
+        std::cerr << "[Warning] Failed to save yaw to "
+                  << calib_file_path_ << std::endl;
+        return;
+    }
+    ofs << camera_yaw_deg_ << std::endl;
+    std::cout << "[YawCalib] Saved yaw to file: "
+              << camera_yaw_deg_ << " deg" << std::endl;
+}
 
 // ---- private helpers -------------------------------------------------------
 
@@ -161,6 +196,7 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
             std::cout << "[YawCalib] Calibration done after "
                       << calibration_round_ << " rounds, final yaw = "
                       << camera_yaw_deg_ << " deg" << std::endl;
+            saveYaw();
             calibration_round_ = 0;
             failure_count_ = 0;
             delta_samples_.clear();
