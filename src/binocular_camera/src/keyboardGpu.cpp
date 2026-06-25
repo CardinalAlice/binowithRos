@@ -20,22 +20,15 @@ constexpr const char* kWindowRightYolo = "right_yolo_gpu";
 KeyboardGpu::KeyboardGpu(bool enable_src_window,
                          bool enable_corr_window,
                          bool enable_yolo_window,
-                         std::filesystem::path capture_root,
-                         std::function<void()> calibrate_callback)
+                         std::filesystem::path capture_root)
     : enable_src_window_(enable_src_window),
       enable_corr_window_(enable_corr_window),
       enable_yolo_window_(enable_yolo_window),
-      calibrate_callback_(std::move(calibrate_callback)),
       capture_root_(std::move(capture_root))
 {
     YOLO::enableDebugDraw(enable_yolo_window_);
-
-    const bool keyboard_only = !enable_src_window_ && !enable_corr_window_ && !enable_yolo_window_;
-    if (keyboard_only) {
-        keyboard_only_ = true;
-        running_ = true;
-        keyboard_thread_ = std::thread(&KeyboardGpu::keyboardLoop, this);
-        std::cout << "KeyboardGpu: 键盘模式（无窗口），C: 触发校准\n";
+    if (!enable_src_window_ && !enable_corr_window_ && !enable_yolo_window_) {
+        std::cout << "KeyboardGpu: 所有窗口已禁用，跳过初始化" << std::endl;
         return;
     }
 
@@ -63,7 +56,7 @@ KeyboardGpu::KeyboardGpu(bool enable_src_window,
               << "  windows: src=" << enable_src_window_
               << " corr=" << enable_corr_window_
               << " yolo=" << enable_yolo_window_ << "\n"
-              << "V:显示开关  P:保存下一帧  M:连续保存  N:停止连续保存  C:触发校准\n";
+              << "V:显示开关  P:保存下一帧  M:连续保存  N:停止连续保存\n";
 }
 
 KeyboardGpu::~KeyboardGpu()
@@ -273,37 +266,18 @@ void KeyboardGpu::keyboardLoop()
                     break;
                 case 'p':
                 case 'P':
-                    if (keyboard_only_) {
-                        std::cout << "截图仅在窗口模式下可用" << std::endl;
-                        break;
-                    }
                     manual_capture_generation_.fetch_add(1, std::memory_order_relaxed);
                     std::cout << "将在三个阶段各保存下一帧" << std::endl;
                     break;
                 case 'm':
                 case 'M':
-                    if (keyboard_only_) {
-                        std::cout << "连续保存仅在窗口模式下可用" << std::endl;
-                        break;
-                    }
                     auto_capture_.store(true, std::memory_order_relaxed);
                     std::cout << "连续保存已开启" << std::endl;
                     break;
                 case 'n':
                 case 'N':
-                    if (keyboard_only_) {
-                        std::cout << "连续保存仅在窗口模式下可用" << std::endl;
-                        break;
-                    }
                     auto_capture_.store(false, std::memory_order_relaxed);
                     std::cout << "连续保存已关闭" << std::endl;
-                    break;
-                case 'c':
-                case 'C':
-                    if (calibrate_callback_) {
-                        calibrate_callback_();
-                        std::cout << "Yaw 校准已触发" << std::endl;
-                    }
                     break;
                 default:
                     break;
