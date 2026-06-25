@@ -138,73 +138,46 @@ bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f&
         ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
         : 0.0f;
 
-    x = x_cam;
-    y = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;
-    z = -std::sin(yaw_rad) * y_cam + std::cos(yaw_rad) * z_cam;
+    const float x_rot = x_cam;
+    const float y_rot = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;
+    const float z_rot = -std::sin(yaw_rad) * y_cam + std::cos(yaw_rad) * z_cam;
+
+    const float r = std::sqrt(x_rot * x_rot + y_rot * y_rot + z_rot * z_rot);
+    x = x_rot + 105.0f * x_rot / r;
+    y = y_rot + 105.0f * y_rot / r;
+    z = z_rot + 105.0f * z_rot / r;
     return true;
 }
 
 void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect)
 {
-    float x, y, z;
-    if (!computeWorldCoords(left_rect, right_rect, x, y, z)) {
-        data.left_obj_x = 0.0f;
-        data.left_obj_y = 0.0f;
-        data.right_obj_x = 0.0f;
-        data.right_obj_y = 0.0f;
-        data.x = 0.0f;
-        data.y = 0.0f;
-        data.z = 0.0f;
-        return;
-    }
-
     data.left_obj_x = left_rect.x + left_rect.width / 2;
     data.left_obj_y = left_rect.y + left_rect.height / 2;
     data.right_obj_x = right_rect.x + right_rect.width / 2;
     data.right_obj_y = right_rect.y + right_rect.height / 2;
 
-    const float disp = data.left_obj_x - data.right_obj_x;
-    if (disp < 1e-6f)
-    {
-        std::cout << "[Warning] 视差为负，左右相机反了或出现误识别" << std::endl;
+    float x, y, z;
+    if (!computeWorldCoords(left_rect, right_rect, x, y, z)) {
+        if (left_rect.empty() || right_rect.empty()) {
+            // 静默返回，无检测时正常
+        } else {
+            std::cout << "[Warning] 视差为负，左右相机反了或出现误识别" << std::endl;
+        }
         data.x = 0.0f;
         data.y = 0.0f;
         data.z = 0.0f;
         return;
     }
 
-    const float disp_corr =
-        4.12633355e-10f * std::pow(disp, 4) - 6.70368965e-07f * std::pow(disp, 3) +
-        4.17267269e-04f * std::pow(disp, 2) + 9.31488373e-01f * disp + 3.20073150e+00f;
+    const float DisToOrigin = std::sqrt(x * x + y * y + z * z);
 
-    const float f_avg = static_cast<float>((intrinsics_L.fx + intrinsics_R.fx) / 2.0);
-    const float z = f_avg * static_cast<float>(baseline) / disp_corr;
-    const float x = (data.left_obj_x - static_cast<float>(intrinsics_L.cx)) * z /
-                    static_cast<float>(intrinsics_L.fx);
-    const float y = (static_cast<float>(intrinsics_L.cy) - data.left_obj_y) * z /
-                    static_cast<float>(intrinsics_L.fy);
-
-    float yaw_cam = (yaw_calibrator_ != nullptr)
-        ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
-        : 0.0f;
-
-    float DisToOrigin = std::sqrt(x * x + y * y + z * z);
-    const float center_x = x + 105 * x / DisToOrigin;
-    const float center_y = y + 105 * y / DisToOrigin;
-    const float center_z = z + 105 * z / DisToOrigin;
-
-    data.x = center_x;
-    data.y = cos(yaw_cam) * center_y + sin(yaw_cam) * center_z;
-    data.z = - sin(yaw_cam) * center_y + cos(yaw_cam) * center_z;
-
-    //平移到底盘中心
-    data.x -= 470;
-    data.z -= 118;
-    data.y += 433;
+    data.x = x - 470;
+    data.y = y + 433;
+    data.z = z - 118;
 
     recorder3.PushToRecord(data.left_timestamp,"timestamp");
     recorder3.PushToRecord(data.x,"x");
-    recorder3.PushToRecord(data.y,"y");   
+    recorder3.PushToRecord(data.y,"y");
     recorder3.PushToRecord(data.z,"z");
     recorder3.PushToRecord(DisToOrigin,"离相机左镜头距离");
     recorder3.PrintToFile();

@@ -225,11 +225,14 @@ void bi_recognize(DataInThreads& data)
 
     const bool calibration_enabled = yaw_calibrator.calibrationEnabled().load();
     const int max_detections = calibration_enabled ? 5 : 1;
-    gpu_left->getDetections(*data.left_corr_gpu, max_detections, true, left_rects);
-    gpu_right->getDetections(*data.right_corr_gpu, max_detections, true, right_rects);
+    const bool enable_crop = !calibration_enabled;
+    gpu_left->getDetections(*data.left_corr_gpu, max_detections, enable_crop, left_rects);
+    gpu_right->getDetections(*data.right_corr_gpu, max_detections, enable_crop, right_rects);
 
     if (calibration_enabled) {
         yaw_calibrator.calibrateStep(depth_cal, left_rects, right_rects);
+        data.releaseGpuSlot();
+        return;
     }
 
     cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
@@ -327,8 +330,8 @@ int main(int argc, char* argv[])
     cudaSetDevice(0);
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
-    // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
-    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_0615_fp16.engine"};
+    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binowithRos/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_0615_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
     gpu_left = new YOLO(engine_file_path);
