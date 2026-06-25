@@ -4,6 +4,7 @@
 #include <cassert>
 #include <fstream>
 #include <algorithm>
+#include <numeric>
 #include <stdexcept>
 #include <NvInferPlugin.h>
 #include <opencv2/cudawarping.hpp>
@@ -147,14 +148,13 @@ YOLO::~YOLO() {
     }
 }
 
-void YOLO::detectBall(const cv::cuda::GpuMat &image, cv::Rect &result) {
-    result = cv::Rect();
-    preprocess(image);
+std::vector<det::Object> YOLO::detectBall(const cv::cuda::GpuMat &image, bool enableCrop) {
+    preprocess(image, enableCrop);
     infer();
-    postprocessBall(result);
+    return postprocessBall();
 }
 
-void YOLO::preprocess(const cv::cuda::GpuMat &srcImg) {
+void YOLO::preprocess(const cv::cuda::GpuMat &srcImg, bool enableCrop) {
     if (srcImg.empty()) {
         throw std::invalid_argument("YOLO::preprocess received an empty image.");
     }
@@ -172,7 +172,7 @@ void YOLO::preprocess(const cv::cuda::GpuMat &srcImg) {
             nvinfer1::Dims4(1, 3, inferSize_.height, inferSize_.width));
     }
 
-    if (!cropAndRoi(srcImg)) {
+    if (!enableCrop || !cropAndRoi(srcImg)) {
         letterbox(srcImg);
     }
     blobInGpu(letteredMat_);
@@ -286,13 +286,13 @@ void YOLO::infer() {
     CHECK(cudaStreamSynchronize(this->stream_));
 }
 
-void YOLO::postprocessBall(cv::Rect& result) {
-    result = cv::Rect();
+std::vector<det::Object> YOLO::postprocessBall() {
+    std::vector<det::Object> objects;
     if (this->host_ptrs.empty() || this->output_bindings.empty()) {
         roi_state_.has_detection = false;
         roi_state_.bbox = cv::Rect();
         roi_state_.crop_rect = cv::Rect();
-        return;
+        return objects;
     }
 
     std::vector<cv::Rect> bboxes;
@@ -359,19 +359,87 @@ void YOLO::postprocessBall(cv::Rect& result) {
         roi_state_.bbox = cv::Rect();
         roi_state_.crop_rect = cv::Rect();
         if (debug_draw_) drawDetectionsOnLetteredMat({}, -1);
-        return;
+        return objects;
     }
 
-    auto best_it = std::max_element(scores.begin(), scores.end());
-    int best_idx = static_cast<int>(std::distance(scores.begin(), best_it));
-    if (debug_draw_) drawDetectionsOnLetteredMat(lettered_bboxes, best_idx);
-    result = bboxes[best_idx];
+    std::vector<int> keep = nms(bboxes, scores, iou_thres_);
+
+    for (int idx : keep) {
+        det::Object obj;
+        obj.rect = cv::Rect_<float>(
+            static_cast<float>(bboxes[idx].x),
+            static_cast<float>(bboxes[idx].y),
+            static_cast<float>(bboxes[idx].width),
+            static_cast<float>(bboxes[idx].height));
+        obj.prob = scores[idx];
+        obj.label = 0;
+        objects.push_back(obj);
+    }
+
     roi_state_.has_detection = true;
-    roi_state_.bbox = result;
+    roi_state_.bbox = bboxes[keep[0]];
+
+    if (debug_draw_) {
+        std::vector<cv::Rect> kept_lettered;
+        for (int idx : keep) {
+            kept_lettered.push_back(lettered_bboxes[idx]);
+        }
+        drawDetectionsOnLetteredMat(kept_lettered, 0);
+    }
+    return objects;
 }
 
-void YOLO::test(const cv::cuda::GpuMat &srcImg, cv::Rect &result) {
-    detectBall(srcImg, result);
+void YOLO::getDetections(const cv::cuda::GpuMat &image, int maxCount, bool enableCrop, std::vector<cv::Rect>& results) {
+    results.clear();
+    if (maxCount <= 0) return;
+    auto objects = detectBall(image, enableCrop);
+    int count = std::min(maxCount, static_cast<int>(objects.size()));
+    for (int i = 0; i < count; ++i) {
+        const auto& obj = objects[i];
+        results.emplace_back(
+            static_cast<int>(obj.rect.x),
+            static_cast<int>(obj.rect.y),
+            static_cast<int>(obj.rect.width),
+            static_cast<int>(obj.rect.height));
+    }
+}
+
+float YOLO::computeIoU(const cv::Rect& a, const cv::Rect& b) const {
+    int x1 = std::max(a.x, b.x);
+    int y1 = std::max(a.y, b.y);
+    int x2 = std::min(a.x + a.width, b.x + b.width);
+    int y2 = std::min(a.y + a.height, b.y + b.height);
+    int inter_w = std::max(0, x2 - x1);
+    int inter_h = std::max(0, y2 - y1);
+    float inter_area = static_cast<float>(inter_w * inter_h);
+    float union_area = static_cast<float>(a.area() + b.area()) - inter_area;
+    return (union_area > 0.0f) ? inter_area / union_area : 0.0f;
+}
+
+std::vector<int> YOLO::nms(const std::vector<cv::Rect>& bboxes,
+                           const std::vector<float>& scores,
+                           float iou_threshold) const {
+    std::vector<int> indices(bboxes.size());
+    std::iota(indices.begin(), indices.end(), 0);
+
+    std::sort(indices.begin(), indices.end(), [&](int a, int b) {
+        return scores[a] > scores[b];
+    });
+
+    std::vector<int> keep;
+    std::vector<bool> suppressed(bboxes.size(), false);
+
+    for (int i : indices) {
+        if (suppressed[i]) continue;
+        keep.push_back(i);
+        for (int j : indices) {
+            if (suppressed[j] || i == j) continue;
+            if (computeIoU(bboxes[i], bboxes[j]) > iou_threshold) {
+                suppressed[j] = true;
+            }
+        }
+    }
+    return keep;
 }
 
 cv::Rect YOLO::getCropRect() const {

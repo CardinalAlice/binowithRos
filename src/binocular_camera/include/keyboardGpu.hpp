@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -24,7 +25,8 @@ public:
     KeyboardGpu(bool enable_src_window,
                 bool enable_corr_window,
                 bool enable_yolo_window,
-                std::filesystem::path capture_root);
+                std::filesystem::path capture_root,
+                std::function<void()> calibrate_callback = nullptr);
     ~KeyboardGpu();
 
     void submitSrc(const cv::cuda::GpuMat& left_src,
@@ -132,10 +134,12 @@ private:
     bool enable_src_window_ = false;
     bool enable_corr_window_ = false;
     bool enable_yolo_window_ = false;
+    bool keyboard_only_ = false;
     std::atomic<bool> running_{false};
     std::atomic<bool> display_enabled_{true};
     std::atomic<bool> auto_capture_{false};
     std::atomic<uint64_t> manual_capture_generation_{0};
+    std::function<void()> calibrate_callback_;
 
     std::thread keyboard_thread_;
     std::thread worker_thread_;
