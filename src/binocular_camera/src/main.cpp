@@ -342,7 +342,8 @@ int main(int argc, char* argv[])
         false,
         false,
         false,
-        repo_root / "data_gpu");
+        repo_root / "data_gpu",
+        []() { yaw_calibrator.calibrationEnabled() = true; });
 
 
     std::thread subscriberThread = std::thread([&](){
