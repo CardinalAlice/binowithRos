@@ -144,12 +144,22 @@ public:
         float x;
         float y;
         float yaw;
+        float pitch;
+        float roll;
         uint64_t timestamp;
-        CoordinateData(float x_ = 0.0f, float y_ = 0.0f, float yaw_ = 0.0f, uint64_t ts_ = 0ULL)
-            : x(x_), y(y_), yaw(yaw_), timestamp(ts_) {}
+        CoordinateData(float x_ = 0.0f, float y_ = 0.0f, float yaw_ = 0.0f, float pitch_ = 0.0f, float roll_ = 0.0f, uint64_t ts_ = 0ULL)
+            : x(x_), y(y_), yaw(yaw_), pitch(pitch_), roll(roll_), timestamp(ts_) {}
     };
 
-    void add(float x, float y, float yaw, uint64_t timestamp);
+    struct CameraDataPoint {
+        float x, y, z;
+        uint64_t timestamp;
+        CameraDataPoint(float x_, float y_, float z_, uint64_t ts_)
+            : x(x_), y(y_), z(z_), timestamp(ts_) {}
+    };
+    
+    CameraDataPoint changeFromCamera(float x, float y, float z, float pitch, float roll);
+    void add(float x, float y, float yaw, float pitch, float roll, uint64_t timestamp);
     void print() const;
     bool findClosest(uint64_t target_t, CoordinateData& result) const;
     bool calculateTransform_ONEPOINT(float voll_x, float voll_y, float voll_z, uint64_t voll_t);
@@ -159,12 +169,6 @@ public:
 private:
     static float degreesToRadians(float degrees);
 
-    struct CameraDataPoint {
-        float x, y, z;
-        uint64_t timestamp;
-        CameraDataPoint(float x_, float y_, float z_, uint64_t ts_)
-            : x(x_), y(y_), z(z_), timestamp(ts_) {}
-    };
 
     std::deque<CameraDataPoint> volleyballDataBuffer;
     std::deque<CoordinateData> coordinateDataBuffer;
@@ -174,7 +178,12 @@ private:
 
     mutable std::mutex mtx;
     static const size_t MAX_SIZE = 64;
+    const float camera_pitch = 28.6;   //初始俯仰角
+    const double ball_radius = 105; // 球的半径，单位mm
 
+    const double MoveToCenter_x = -470;
+    const double MoveToCenter_y = 433;   
+    const double MoveToCenter_z = -118; //相机光心到底盘中点地面的偏移量
 };
 
 

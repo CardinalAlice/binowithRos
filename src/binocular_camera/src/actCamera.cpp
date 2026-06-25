@@ -58,7 +58,7 @@ void MindVision::camera_init(){
     
     // 枚举设备，并建立设备列表
     iStatus = CameraEnumerateDevice(tCameraEnumList, &iCameraCounts);
-	if (std::string(tCameraEnumList[0].acSn) != "044152120170") {
+	if (std::string(tCameraEnumList[0].acSn) != "044051820165") {
 		tCameraEnumList[2] = tCameraEnumList[0];
 		tCameraEnumList[0] = tCameraEnumList[1];
 		tCameraEnumList[1] = tCameraEnumList[2];
@@ -540,12 +540,12 @@ bool MindVision::autoAdjustCameraGain(float target_brightness, float gain_min, f
     }
     std::cout << "相机当前平均亮度：" << (current_bright0 + current_bright1) / 2 << std::endl;
 
-    float auto_gain0 = calculateAutoGain(current_bright0, target_brightness, gain_min, gain_max);
-	float auto_gain1 = calculateAutoGain(current_bright1, target_brightness, gain_min, gain_max);
+    float auto_gain1 = calculateAutoGain(current_bright0, target_brightness, gain_min, gain_max);
+	float auto_gain0 = calculateAutoGain(current_bright1, target_brightness, gain_min, gain_max);
     std::cout << "左相机计算出的最优增益：" << auto_gain0 << "右相机计算出的最优增益：" << auto_gain1 << std::endl;
 
-    cameraSetAnalogGain(0, (auto_gain0 + auto_gain1) / 2); // 对两台相机增益取平均，保持一致
-	cameraSetAnalogGain(1, (auto_gain0 + auto_gain1) / 2);
+    cameraSetAnalogGain(0, auto_gain0);
+	cameraSetAnalogGain(1, auto_gain1);
 
     {
         // CameraClearBuffer(hCamera[0]);

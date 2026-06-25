@@ -156,7 +156,7 @@ public:
             else {
             RCLCPP_INFO(this->get_logger(), "成功创建数据文件: %s", filename.c_str());
             // 写入CSV表头
-            csv_file_ << "x,y,yaw,t\n"; 
+            csv_file_ << "x,y,yaw,accz,t\n"; 
             }
 
             subscription_ = this->create_subscription<base_interfaces::msg::PosData>(
@@ -177,11 +177,13 @@ public:
 private:
     void timeCallback(const base_interfaces::msg::PosData::SharedPtr msg)
     {
-        transform_.add(msg->x, msg->y, msg->yaw, msg->stamps);
+        transform_.add(msg->x, msg->y, msg->yaw, msg->accz, msg->w3, msg->stamps);
         if (csv_file_.is_open()) {
                 csv_file_ << msg->x << ","
                             << msg->y << ","
                             << msg->yaw << ","
+                            << msg->accz << ","
+                            << msg->w3 << ","
                             << msg->stamps << "\n";
             }
     }

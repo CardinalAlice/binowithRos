@@ -36,7 +36,6 @@
 // #include "serial.hpp"
 #include "yolo.hpp"
 #include "gpuBuffer.hpp"
-#include "yaw_calibrator.hpp"
 
 #define GET_TIME
 
@@ -45,7 +44,6 @@ using namespace std;
 atomic<bool> should_exit(false);
 
 MindVision mvcamera;
-YawCalibrator yaw_calibrator;
 DepthCal depth_cal;
 YOLO *gpu_left;
 YOLO *gpu_right;
@@ -115,8 +113,8 @@ void bi_update(DataInThreads& data) {
     auto& group = gpu_buffer.getGroup(data.gpu_slot);
     data.gpu_buffer_owner = &gpu_buffer;
 
-    mvcamera.frameGpu_L_rotate.copyTo(group.left_src);
-    mvcamera.frameGpu_R_rotate.copyTo(group.right_src);
+    mvcamera.frameGpu_L.copyTo(group.left_src);
+    mvcamera.frameGpu_R.copyTo(group.right_src);
 
     data.left_src_gpu = &group.left_src;
     data.right_src_gpu = &group.right_src;
@@ -141,6 +139,10 @@ void bi_update(DataInThreads& data) {
         data.releaseGpuSlot();
         should_exit = true;
     }
+
+    // if (keyboard_gpu) {
+    //     keyboard_gpu->submitSrc(*data.left_src_gpu, *data.right_src_gpu);
+    // }
 
     // if (!data.left_src.empty() && !data.right_src.empty()) {
     //     keyboard.add_image(data.left_src, "left");
@@ -176,6 +178,7 @@ void bi_preprocess(DataInThreads& data)
     if (keyboard_gpu) {
         keyboard_gpu->submitSrc(*data.left_src_R_gpu, *data.right_src_R_gpu);
     }
+
 
     depth_cal.stereo_correction(
         *data.left_src_R_gpu,
@@ -215,25 +218,15 @@ void bi_recognize(DataInThreads& data)
             frame_count = 0;
         }
     }
-    std::vector<cv::Rect> left_rects, right_rects;
-    cv::Rect left_crop_rect, right_crop_rect;
+    cv::Rect left_rect, right_rect, left_crop_rect, right_crop_rect;
     if (data.left_corr_gpu == nullptr || data.right_corr_gpu == nullptr) {
         std::cout << "[Warning] Rectified GPU image pointers are not initialized." << std::endl;
         should_exit = true;
         return;
     }
 
-    const bool calibration_enabled = yaw_calibrator.calibrationEnabled().load();
-    const int max_detections = calibration_enabled ? 5 : 1;
-    gpu_left->getDetections(*data.left_corr_gpu, max_detections, true, left_rects);
-    gpu_right->getDetections(*data.right_corr_gpu, max_detections, true, right_rects);
-
-    if (calibration_enabled) {
-        yaw_calibrator.calibrateStep(depth_cal, left_rects, right_rects);
-    }
-
-    cv::Rect left_rect  = left_rects.empty()  ? cv::Rect() : left_rects[0];
-    cv::Rect right_rect = right_rects.empty() ? cv::Rect() : right_rects[0];
+    gpu_left->test(*data.left_corr_gpu, left_rect);
+    gpu_right->test(*data.right_corr_gpu, right_rect);
     left_crop_rect = gpu_left->getCropRect();
     right_crop_rect = gpu_right->getCropRect();
 
@@ -328,23 +321,18 @@ int main(int argc, char* argv[])
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
     // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
-    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_0615_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
     gpu_left = new YOLO(engine_file_path);
     gpu_right = new YOLO(engine_file_path);
-    depth_cal.setYawCalibrator(&yaw_calibrator);
-    std::string yaw_path = (std::filesystem::path(engine_file_path).parent_path() / "yaw_calib.txt").string();
-    yaw_calibrator.loadYaw(yaw_path);
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(
         false,
         false,
         false,
-        repo_root / "data_gpu",
-        []() { yaw_calibrator.calibrationEnabled() = true; });
-
+        repo_root / "data_gpu");
 
 
     std::thread subscriberThread = std::thread([&](){
@@ -355,10 +343,10 @@ int main(int argc, char* argv[])
     {
         // Timer timer(std::chrono::milliseconds(1000), get_fps);
         // // timer.start();
-        AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit, ThreadPolicy::JOIN, 9);
-        AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit, ThreadPolicy::JOIN, 7);
-        AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit, ThreadPolicy::JOIN, 6);
-        AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit, ThreadPolicy::JOIN, 5);
+        AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit, ThreadPolicy::JOIN, 3);
+        AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit, ThreadPolicy::JOIN, 2);
+        AutoThread<DataInThreads> recognize_thread(&preprocess_recognize, &publishwithROS, bi_recognize, should_exit, ThreadPolicy::JOIN, 2);
+        AutoThread<DataInThreads> publish_thread(&publishwithROS, nullptr, bi_publish, should_exit, ThreadPolicy::JOIN, 2);
 
         // AutoThread<DataInThreads> update_thread(nullptr, &update_preprocess, bi_update, should_exit);
         // AutoThread<DataInThreads> preprocess_thread(&update_preprocess, &preprocess_recognize, bi_preprocess, should_exit);

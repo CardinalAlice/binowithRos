@@ -1,8 +1,7 @@
 #include "depth_calculating.hpp"
 #include <opencv2/imgproc.hpp>
 
-DepthCal::DepthCal()
-// ,recorder3("校正帧率")
+DepthCal::DepthCal():recorder3("only_ball")
 {
     calculate_remapping_matrix(imageSize);
     intrinsics_L = getIntrinsics(Pl);
@@ -107,49 +106,9 @@ bool DepthCal::stereo_correction(const cv::cuda::GpuMat& input_img_l,
     return true;
 }
 
-bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f& right_rect,
-                                 float& x, float& y, float& z) const {
-    if (left_rect.empty() || right_rect.empty()) {
-        x = 0.0f; y = 0.0f; z = 0.0f;
-        return false;
-    }
-
-    float left_x = left_rect.x + left_rect.width / 2.0f;
-    float left_y = left_rect.y + left_rect.height / 2.0f;
-    float right_x = right_rect.x + right_rect.width / 2.0f;
-
-    const float disp = left_x - right_x;
-    if (disp < 1e-6f) {
-        x = 0.0f; y = 0.0f; z = 0.0f;
-        return false;
-    }
-
-    const float disp_corr =
-        4.30154357e-12f * std::pow(disp, 5) - 9.10137786e-09f * std::pow(disp, 4) +
-        6.87786261e-06f * std::pow(disp, 3) - 2.19596762e-03f * std::pow(disp, 2) +
-        1.32122789e+00f * disp - 1.52493279e+01f;
-
-    const float f_avg = static_cast<float>((intrinsics_L.fx + intrinsics_R.fx) / 2.0);
-    const float z_cam = f_avg * static_cast<float>(baseline) / disp_corr;
-    const float x_cam = (left_x - static_cast<float>(intrinsics_L.cx)) * z_cam /
-                        static_cast<float>(intrinsics_L.fx);
-    const float y_cam = (static_cast<float>(intrinsics_L.cy) - left_y) * z_cam /
-                        static_cast<float>(intrinsics_L.fy);
-
-    float yaw_rad = (yaw_calibrator_ != nullptr)
-        ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
-        : 0.0f;
-
-    x = x_cam;
-    y = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;
-    z = -std::sin(yaw_rad) * y_cam + std::cos(yaw_rad) * z_cam;
-    return true;
-}
-
 void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect)
 {
-    float x, y, z;
-    if (!computeWorldCoords(left_rect, right_rect, x, y, z)) {
+    if (left_rect.empty() || right_rect.empty()) {
         data.left_obj_x = 0.0f;
         data.left_obj_y = 0.0f;
         data.right_obj_x = 0.0f;
@@ -160,19 +119,72 @@ void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect
         return;
     }
 
+    // std::cout << left_rect.x << "," << left_rect.y << "," << left_rect.width << "," << left_rect.height << std::endl;
+    // std::cout << right_rect.x << "," << right_rect.y << "," << right_rect.width << "," << right_rect.height << std::endl;
+
     data.left_obj_x = left_rect.x + left_rect.width / 2;
     data.left_obj_y = left_rect.y + left_rect.height / 2;
     data.right_obj_x = right_rect.x + right_rect.width / 2;
     data.right_obj_y = right_rect.y + right_rect.height / 2;
 
-    data.x = x;
-    data.y = y;
-    data.z = z;
+    const float disp = data.left_obj_x - data.right_obj_x;
+    if (disp < 1e-6f)
+    {
+        std::cout << "[Warning] 视差为负，左右相机反了或出现误识别" << std::endl;
+        data.x = 0.0f;
+        data.y = 0.0f;
+        data.z = 0.0f;
+        return;
+    }
+    
+    // std::cout << disp <<std::endl;
+    // 5阶多项式拟合，补偿视差
+    // const float disp_corr =
+    //     4.30154357e-12f * std::pow(disp, 5) - 9.10137786e-09f * std::pow(disp, 4) +
+    //     6.87786261e-06f * std::pow(disp, 3) - 2.19596762e-03f * std::pow(disp, 2) +
+    //     1.32122789e+00f * disp - 1.52493279e+01f;
+    //4 new
+    const float disp_corr =
+        4.12633355e-10f * std::pow(disp, 4) - 6.70368965e-07f * std::pow(disp, 3) +
+        4.17267269e-04f * std::pow(disp, 2) + 9.31488373e-01f * disp + 3.20073150e+00f;
+
+    const float f_avg = static_cast<float>((intrinsics_L.fx + intrinsics_R.fx) / 2.0);
+    const float z = f_avg * static_cast<float>(baseline) / disp_corr;
+    const float x = (data.left_obj_x - static_cast<float>(intrinsics_L.cx)) * z /
+                    static_cast<float>(intrinsics_L.fx);
+    const float y = (static_cast<float>(intrinsics_L.cy) - data.left_obj_y) * z /
+                    static_cast<float>(intrinsics_L.fy);
+
+    float yaw_cam = camera_yaw * static_cast<float>(M_PI) / 180.0f;
+
+    float DisToOrigin = std::sqrt(x * x + y * y + z * z);
+    const float center_x = x + 105 * x / DisToOrigin;
+    const float center_y = y + 105 * y / DisToOrigin;
+    const float center_z = z + 105 * z / DisToOrigin;
+
+    data.x = center_x;
+    data.y = cos(yaw_cam) * center_y + sin(yaw_cam) * center_z;
+    data.z = - sin(yaw_cam) * center_y + cos(yaw_cam) * center_z;
+    float DisToCenter = std::sqrt(center_x * center_x + center_y * center_y + center_z * center_z);
+    // data.x = x;
+    // data.y = cos(yaw_cam) * y + sin(yaw_cam) * z;
+    // data.z = - sin(yaw_cam) * y + cos(yaw_cam) * z;
+    // std::cout << DisToCenter << std::endl;
+    // std::cout << "(" << x << ", " << y << ", " << z << ")" << std::endl;
+    // std::cout << "(" << center_x << ", " << center_y << ", " << center_z << ")" << std::endl;
+    // std::cout << "(" << data.x << ", " << data.y << ", " << data.z << ", " << DisToOrigin << ")" << std::endl;
 
     //平移到底盘中心
     data.x -= 470;
-    data.z -= 138;
-    data.y += 413;
+    data.z -= 118;
+    data.y += 433;
+
+    recorder3.PushToRecord(data.left_timestamp,"timestamp");
+    recorder3.PushToRecord(data.x,"x");
+    recorder3.PushToRecord(data.y,"y");   
+    recorder3.PushToRecord(data.z,"z");
+    recorder3.PushToRecord(DisToOrigin,"离相机左镜头距离");
+    recorder3.PrintToFile();
 }
 
 /**

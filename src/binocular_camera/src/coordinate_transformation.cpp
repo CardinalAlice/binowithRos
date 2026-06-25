@@ -257,6 +257,24 @@ void TransformationCalculator::addData(float x, float y, float z, uint64_t t) {
 //     return true;
 // }
 
+TransformationCalculator::CameraDataPoint TransformationCalculator::changeFromCamera(float x, float y, float z, float pitch, float roll){
+    float cam_pitch = degreesToRadians( camera_pitch + pitch );
+    float DisToOrigin = std::sqrt(x * x + y * y + z * z);
+    const float center_x = x + ball_radius * x / DisToOrigin;
+    const float center_y = y + ball_radius * y / DisToOrigin;
+    const float center_z = z + ball_radius * z / DisToOrigin;
+    // float DisToCenter = std::sqrt(center_x * center_x + center_y * center_y + center_z * center_z);
+    float ori_x = center_x;
+    float ori_y = cos(cam_pitch) * center_y + sin(cam_pitch) * center_z;
+    float ori_z = - sin(cam_pitch) * center_y + cos(cam_pitch) * center_z;
+    
+    float voll_y = cos(roll) * ori_y + sin(roll) * ori_x;
+    float voll_x = -sin(roll) * ori_y + cos(roll) * ori_x;
+
+    return CameraDataPoint(voll_x + MoveToCenter_x, voll_y + MoveToCenter_y, ori_z + MoveToCenter_z, 666);
+    // return CameraDataPoint(ori_x + MoveToCenter_x, ori_y + MoveToCenter_y, ori_z + MoveToCenter_z, 666);
+}
+
 bool TransformationCalculator::calculateTransform_ONEPOINT(float voll_x, float voll_y, float voll_z, uint64_t voll_t) {
 
     const uint64_t t_target = voll_t;
@@ -264,23 +282,31 @@ bool TransformationCalculator::calculateTransform_ONEPOINT(float voll_x, float v
     {
         const CoordinateData& target = coordinateData;
         const float target_yaw = degreesToRadians(target.yaw);
+        const float target_roll = degreesToRadians(target.roll);
+
+        // const CameraDataPoint hajizhen = changeFromCamera(voll_x, voll_y, voll_z, target.pitch, target_roll);
 
         float world_x = target.x + voll_x * cos(target_yaw) - voll_z * sin(target_yaw);
         float world_z = target.y + voll_x * sin(target_yaw) + voll_z * cos(target_yaw);
         float world_y = voll_y;
-
+        
+        // std::cout << "(" << hajizhen.x << ", " << hajizhen.y << ", " << hajizhen.z << ")" << std::endl;
+        // std::cout <<  target.timestamp << "," << t_target  << std::endl;
+        // std::cout << "(" << target.yaw << ", " << target.pitch << ", " << target.roll << ")" << std::endl;
+        
         transformedData = CameraDataPoint(world_x, world_y, world_z, t_target);
         return true;
     }
+    std::cout << "无定位系统数据" << std::endl;
     return false;
 }
 
-void TransformationCalculator::add(float x, float y, float yaw, uint64_t timestamp) {
+void TransformationCalculator::add(float x, float y, float yaw, float pitch, float roll, uint64_t timestamp) {
     std::lock_guard<std::mutex> lock(mtx);
     if (coordinateDataBuffer.size() == MAX_SIZE) {
         coordinateDataBuffer.pop_front();                 // 移除最老数据
     }
-    coordinateDataBuffer.emplace_back(x, y, yaw, timestamp);
+    coordinateDataBuffer.emplace_back(x, y, yaw, pitch, roll, timestamp);
 }
 
 bool TransformationCalculator::findClosest(uint64_t target_t, CoordinateData& result) const {
@@ -303,7 +329,7 @@ bool TransformationCalculator::findClosest(uint64_t target_t, CoordinateData& re
 void TransformationCalculator::print() const {
     for (const auto& d : coordinateDataBuffer) {
         std::cout << "timestamp=" << d.timestamp
-                  << " (x=" << d.x << ", y=" << d.y << ", yaw=" << d.yaw << ")\n";
+                  << " (x=" << d.x << ", y=" << d.y << ", yaw=" << d.yaw << ", pitch=" << d.pitch << ", roll=" << d.roll << ")\n";
     }
 }
 
