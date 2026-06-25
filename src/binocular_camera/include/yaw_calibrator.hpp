@@ -20,15 +20,31 @@ public:
                        const std::vector<cv::Rect>& right_rects);
 
 private:
+    struct MatchedPair {
+        cv::Rect left;
+        cv::Rect right;
+    };
+
     void setYawDeg(float deg) { camera_yaw_deg_ = deg; }
     void resetOnAbort(const char* reason);
 
+    bool matchDetections(const std::vector<cv::Rect>& left_rects,
+                         const std::vector<cv::Rect>& right_rects,
+                         MatchedPair& near_pair,
+                         MatchedPair& far_pair) const;
+
+    bool computeDeltaDeg(DepthCal& depth,
+                         const MatchedPair& near_pair,
+                         const MatchedPair& far_pair,
+                         float& delta_deg) const;
+
     float camera_yaw_deg_;
-    int   iteration_count_ = 0;
+    int   calibration_round_ = 0;
     int   failure_count_ = 0;
-    std::vector<float> yaw_samples_;
+    std::vector<float> delta_samples_;
     std::atomic<bool> calibration_enabled_{false};
-    static constexpr int kMaxIterations = 5;
+    static constexpr int kFramesPerRound = 5;
+    static constexpr int kMaxRounds = 3;
     static constexpr int kMaxFailures = 10;
     static constexpr float kConvergenceThreshDeg = 0.05f;
 };
