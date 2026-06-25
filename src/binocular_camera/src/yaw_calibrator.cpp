@@ -51,6 +51,7 @@ void YawCalibrator::resetOnAbort(const char* reason) {
               << " for " << kMaxFailures << " consecutive frames" << std::endl;
     calibration_round_ = 0;
     failure_count_ = 0;
+    total_frames_ = 0;
     delta_samples_.clear();
     calibration_enabled_ = false;
 }
@@ -141,6 +142,12 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
                                   const std::vector<cv::Rect>& right_rects) {
     if (!calibration_enabled_.load()) return false;
 
+    ++total_frames_;
+    if (total_frames_ > kMaxTotalFrames) {
+        resetOnAbort("total frame timeout");
+        return true;
+    }
+
     if (calibration_round_ == 0 && delta_samples_.empty()) {
         std::cout << "[YawCalib] Start calibration, current yaw = "
                   << camera_yaw_deg_ << " deg" << std::endl;
@@ -199,6 +206,7 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
             saveYaw();
             calibration_round_ = 0;
             failure_count_ = 0;
+            total_frames_ = 0;
             delta_samples_.clear();
             calibration_enabled_ = false;
             return true;

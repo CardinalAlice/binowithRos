@@ -46,11 +46,13 @@ private:
     float camera_yaw_deg_;
     int   calibration_round_ = 0;
     int   failure_count_ = 0;
+    int   total_frames_ = 0;
     std::vector<float> delta_samples_;
     std::atomic<bool> calibration_enabled_{false};
     static constexpr int kFramesPerRound = 5;
     static constexpr int kMaxRounds = 3;
     static constexpr int kMaxFailures = 10;
+    static constexpr int kMaxTotalFrames = 200;
     static constexpr float kConvergenceThreshDeg = 0.05f;
 };
 
