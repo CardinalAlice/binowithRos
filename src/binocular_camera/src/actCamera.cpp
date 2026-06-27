@@ -58,7 +58,7 @@ void MindVision::camera_init(){
     
     // 枚举设备，并建立设备列表
     iStatus = CameraEnumerateDevice(tCameraEnumList, &iCameraCounts);
-	if (std::string(tCameraEnumList[0].acSn) != "044051820165") {
+	if (std::string(tCameraEnumList[0].acSn) != "044152120170") {
 		tCameraEnumList[2] = tCameraEnumList[0];
 		tCameraEnumList[0] = tCameraEnumList[1];
 		tCameraEnumList[1] = tCameraEnumList[2];
