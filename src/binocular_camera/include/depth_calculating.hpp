@@ -172,6 +172,8 @@ private:
     cv::cuda::GpuMat dstGpuMatL_, dstGpuMatR_;
 
     void calculate_remapping_matrix(Size imageSize);
+    void saveErrorImages(const cv::cuda::GpuMat& left, const cv::cuda::GpuMat& right,
+                         uint64_t timestamp);
     CameraIntrinsics getIntrinsics(const cv::Mat& K) {
     return {
         K.at<double>(0, 0),

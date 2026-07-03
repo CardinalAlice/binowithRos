@@ -138,6 +138,8 @@ bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f&
         ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
         : 0.0f;
 
+    std::cout << "(" << x_cam << "," << y_cam << "," << z_cam << ")" << std::endl;
+
     const float x_rot = x_cam;
     const float y_rot = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;
     const float z_rot = -std::sin(yaw_rad) * y_cam + std::cos(yaw_rad) * z_cam;
@@ -147,6 +149,23 @@ bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f&
     y = y_rot + 105.0f * y_rot / r;
     z = z_rot + 105.0f * z_rot / r;
     return true;
+}
+
+void DepthCal::saveErrorImages(const cv::cuda::GpuMat& left,
+                                const cv::cuda::GpuMat& right,
+                                uint64_t timestamp) {
+    const std::string dir = "./error_dump/";
+    std::filesystem::create_directories(dir);
+
+    cv::Mat left_cpu, right_cpu;
+    left.download(left_cpu);
+    right.download(right_cpu);
+
+    std::string stem = dir + std::to_string(timestamp);
+    cv::imwrite(stem + "_left_corr.jpg", left_cpu);
+    cv::imwrite(stem + "_right_corr.jpg", right_cpu);
+
+    std::cout << "[ErrorDump] 已保存异常帧: " << stem << "_xxx_corr.jpg" << std::endl;
 }
 
 void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect, const cv::Rect2f right_rect)
@@ -162,6 +181,7 @@ void DepthCal::dispart_calculate(DataInThreads& data, const cv::Rect2f left_rect
             // 静默返回，无检测时正常
         } else {
             std::cout << "[Warning] 视差为负，左右相机反了或出现误识别" << std::endl;
+            saveErrorImages(*data.left_corr_gpu, *data.right_corr_gpu, data.left_timestamp);
         }
         data.x = 0.0f;
         data.y = 0.0f;
