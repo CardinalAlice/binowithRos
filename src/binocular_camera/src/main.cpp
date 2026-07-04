@@ -330,7 +330,7 @@ int main(int argc, char* argv[])
     cudaSetDevice(0);
 
     // const std::string modelPathDepth = "/home/pswaction/Action/CameraCode/binocular_camera/modejson/rt_model_simplified.engine";
-    const std::string engine_file_path{"/home/pswaction/Action/CameraCode/binowithRos/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
+    const std::string engine_file_path{"/home/cardinal/code/binowithRos/src/binocular_camera/modejson/v11s_2617_fp16.engine"};
     // const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/v11s_0615_fp16.engine"};
     //    const std::string engine_file_path{"/home/action/code/2026_Volleyball_PC/src/binocular_camera/modejson/best_11n_0426.engine"};
  
@@ -342,7 +342,7 @@ int main(int argc, char* argv[])
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
     keyboard_gpu = std::make_unique<KeyboardGpu>(
-        false,
+        true,
         false,
         false,
         repo_root / "data_gpu",

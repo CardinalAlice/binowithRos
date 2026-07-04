@@ -46,12 +46,12 @@ set(OpenCV_DIR /usr/local/lib/cmake/opencv4)
 find_package(OpenCV REQUIRED)
 
 # 4) PCL
-set(PCL_DIR /usr/local/share/pcl-1.13)
+set(PCL_DIR /usr/local/share/pcl-1.15)
 find_package(PCL REQUIRED)
 
 ## 6) TensorRT
 # 不要再把 TensorRT_LIBRARIES 设置成目录，而是后面用 link_directories 指定目录
-set(TENSORRT_DIR /home/pswaction/TensorRT-10.10.0.31)
+set(TENSORRT_DIR /home/cardinal/TensorRT-10.10.0.31.Linux.x86_64-gnu.cuda-12.9/TensorRT-10.10.0.31)
 
 # realsense
 set(realsense2_DIR /usr/share/realsense2)
@@ -69,10 +69,10 @@ find_package(realsense2 REQUIRED)
 #)
 
 link_libraries(
-        /home/pswaction/MindvisionSDK/lib/x64/libMVSDK.so
+        /home/cardinal/MindvisionSDK/lib/x64/libMVSDK.so
 )
 
-set(CUDA_LIBRARY_DIRS /usr/local/cuda-11.8/targets/x86_64-linux/include/)
+set(CUDA_LIBRARY_DIRS /usr/local/cuda-12.8/targets/x86_64-linux/include/)
 link_directories(${CUDA_LIBRARY_DIRS})
 
 # =========================================
@@ -93,9 +93,9 @@ include_directories(
   ${CMAKE_SOURCE_DIR}/include/MVSdk
 
   # 其他 ROS 头文件(一般包含在 /opt/ros/... 里)
- /opt/ros/humble/include/
- /opt/ros/humble/include/message_filters
- /opt/ros/humble/include/pcl_msgs
+ /opt/ros/jazzy/include/
+ /opt/ros/jazzy/include/message_filters
+ /opt/ros/jazzy/include/pcl_msgs
 )
 
 # =========================================
