@@ -338,13 +338,14 @@ int main(int argc, char* argv[])
     gpu_right = new YOLO(engine_file_path);
     depth_cal.setYawCalibrator(&yaw_calibrator);
     std::string yaw_path = (std::filesystem::path(engine_file_path).parent_path() / "yaw_calib.txt").string();
-    yaw_calibrator.loadYaw(yaw_path);
     const std::filesystem::path repo_root =
         std::filesystem::path(engine_file_path).parent_path().parent_path();
+    yaw_calibrator.setLogDir((repo_root / "calib_log").string());
+    yaw_calibrator.loadYaw(yaw_path);
     keyboard_gpu = std::make_unique<KeyboardGpu>(
+        false,
+        false,
         true,
-        false,
-        false,
         repo_root / "data_gpu",
         []() { yaw_calibrator.calibrationEnabled() = true; });
 

@@ -9,3 +9,5 @@
 /docs/
 /CLAUDE.md
 src/binocular_camera/data_gpu/
+error_dump/
+src/binocular_camera/calib_log/

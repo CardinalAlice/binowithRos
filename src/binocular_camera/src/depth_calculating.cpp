@@ -139,7 +139,7 @@ bool DepthCal::computeWorldCoords(const cv::Rect2f& left_rect, const cv::Rect2f&
         ? yaw_calibrator_->getYawDeg() * static_cast<float>(M_PI) / 180.0f
         : 0.0f;
 
-    std::cout << "(" << x_cam << "," << y_cam << "," << z_cam << ")" << std::endl;
+    // std::cout << "(" << x_cam << "," << y_cam << "," << z_cam << ")" << std::endl;
 
     const float x_rot = x_cam;
     const float y_rot = std::cos(yaw_rad) * y_cam + std::sin(yaw_rad) * z_cam;

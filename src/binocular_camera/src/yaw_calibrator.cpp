@@ -1,9 +1,17 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstring>
+#include <fcntl.h>
+#include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "yaw_calibrator.hpp"
 #include "depth_calculating.hpp"
@@ -11,23 +19,79 @@
 YawCalibrator::YawCalibrator(float initial_yaw_deg)
     : camera_yaw_deg_(initial_yaw_deg) {}
 
+void YawCalibrator::setLogDir(const std::string& dir) {
+    log_dir_ = dir;
+    std::filesystem::create_directories(log_dir_);
+
+    // 创建 FIFO（已存在则忽略）
+    fifo_path_ = log_dir_ + "/calib_yaw_fifo";
+    if (mkfifo(fifo_path_.c_str(), 0666) != 0 && errno != EEXIST) {
+        std::cerr << "[YawCalib] Warning: Failed to create FIFO: "
+                  << fifo_path_ << ": " << std::strerror(errno) << std::endl;
+    }
+
+    const auto now = std::chrono::system_clock::now();
+    const auto tt = std::chrono::system_clock::to_time_t(now);
+    std::tm local_tm{};
+    localtime_r(&tt, &local_tm);
+
+    std::ostringstream oss;
+    oss << log_dir_ << "/yaw_calib_"
+        << std::put_time(&local_tm, "%Y%m%d_%H%M%S") << ".log";
+
+    log_file_.open(oss.str(), std::ios::out | std::ios::app);
+    if (!log_file_.is_open()) {
+        std::cerr << "[YawCalib] Warning: Failed to open log file: "
+                  << oss.str() << std::endl;
+    }
+}
+
+void YawCalibrator::log(const std::string& msg) const {
+    // 写日志文件
+    if (log_file_.is_open()) {
+        log_file_ << msg << std::endl;
+    }
+
+    // 非阻塞写 FIFO — 没人读则静默丢弃
+    if (!fifo_path_.empty()) {
+        int fd = open(fifo_path_.c_str(), O_WRONLY | O_NONBLOCK);
+        if (fd >= 0) {
+            std::string line = msg + "\n";
+            write(fd, line.c_str(), line.size());
+            close(fd);
+        }
+    }
+}
+
 bool YawCalibrator::loadYaw(const std::string& filepath) {
     calib_file_path_ = filepath;
     std::ifstream ifs(filepath);
     if (!ifs.is_open()) {
-        std::cout << "[YawCalib] No calibration file, using default yaw = "
-                  << camera_yaw_deg_ << " deg" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[YawCalib] No calibration file, using default yaw = "
+                << camera_yaw_deg_ << " deg";
+            log(oss.str());
+        }
         return false;
     }
     float val;
     if (!(ifs >> val)) {
-        std::cerr << "[Warning] Failed to parse yaw calibration file, "
-                     "using default yaw = "
-                  << camera_yaw_deg_ << " deg" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[Warning] Failed to parse yaw calibration file, "
+                   "using default yaw = "
+                << camera_yaw_deg_ << " deg";
+            log(oss.str());
+        }
         return false;
     }
     camera_yaw_deg_ = val;
-    std::cout << "[YawCalib] Loaded yaw from file: " << val << " deg" << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "[YawCalib] Loaded yaw from file: " << val << " deg";
+        log(oss.str());
+    }
     return true;
 }
 
@@ -35,20 +99,30 @@ void YawCalibrator::saveYaw() const {
     if (calib_file_path_.empty()) { return; }
     std::ofstream ofs(calib_file_path_);
     if (!ofs.is_open()) {
-        std::cerr << "[Warning] Failed to save yaw to "
-                  << calib_file_path_ << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[Warning] Failed to save yaw to " << calib_file_path_;
+            log(oss.str());
+        }
         return;
     }
     ofs << camera_yaw_deg_ << std::endl;
-    std::cout << "[YawCalib] Saved yaw to file: "
-              << camera_yaw_deg_ << " deg" << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "[YawCalib] Saved yaw to file: " << camera_yaw_deg_ << " deg";
+        log(oss.str());
+    }
 }
 
 // ---- private helpers -------------------------------------------------------
 
 void YawCalibrator::resetOnAbort(const char* reason) {
-    std::cerr << "[Warning] Yaw calibration aborted: " << reason
-              << " for " << kMaxFailures << " consecutive frames" << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "[Warning] Yaw calibration aborted: " << reason
+            << " for " << kMaxFailures << " consecutive frames";
+        log(oss.str());
+    }
     calibration_round_ = 0;
     failure_count_ = 0;
     total_frames_ = 0;
@@ -149,12 +223,16 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
     }
 
     if (calibration_round_ == 0 && delta_samples_.empty()) {
-        std::cout << "[YawCalib] Start calibration, current yaw = "
-                  << camera_yaw_deg_ << " deg" << std::endl;
+        std::ostringstream oss;
+        oss << "[YawCalib] Start calibration, current yaw = "
+            << camera_yaw_deg_ << " deg";
+        log(oss.str());
     }
     if (delta_samples_.empty()) {
-        std::cout << "[YawCalib] Round " << (calibration_round_ + 1)
-                  << "/" << kMaxRounds << std::endl;
+        std::ostringstream oss;
+        oss << "[YawCalib] Round " << (calibration_round_ + 1)
+            << "/" << kMaxRounds;
+        log(oss.str());
     }
 
     MatchedPair near_pair, far_pair;
@@ -180,12 +258,20 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
     failure_count_ = 0;
 
     if (delta_deg > kMaxDeltaPerStepDeg) {
-        std::cerr << "[Warning] Yaw correction delta clamped: "
-                  << delta_deg << " -> " << kMaxDeltaPerStepDeg << " deg" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[Warning] Yaw correction delta clamped: "
+                << delta_deg << " -> " << kMaxDeltaPerStepDeg << " deg";
+            log(oss.str());
+        }
         delta_deg = kMaxDeltaPerStepDeg;
     } else if (delta_deg < -kMaxDeltaPerStepDeg) {
-        std::cerr << "[Warning] Yaw correction delta clamped: "
-                  << delta_deg << " -> -" << kMaxDeltaPerStepDeg << " deg" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[Warning] Yaw correction delta clamped: "
+                << delta_deg << " -> -" << kMaxDeltaPerStepDeg << " deg";
+            log(oss.str());
+        }
         delta_deg = -kMaxDeltaPerStepDeg;
     }
     delta_samples_.push_back(delta_deg);
@@ -196,18 +282,26 @@ bool YawCalibrator::calibrateStep(DepthCal& depth,
         float avg_delta = sum / static_cast<float>(delta_samples_.size());
         camera_yaw_deg_ += avg_delta;
 
-        std::cout << "[YawCalib] Round " << (calibration_round_ + 1)
-                  << " done, avg delta = " << avg_delta
-                  << " deg, new yaw = " << camera_yaw_deg_ << " deg" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "[YawCalib] Round " << (calibration_round_ + 1)
+                << " done, avg delta = " << avg_delta
+                << " deg, new yaw = " << camera_yaw_deg_ << " deg";
+            log(oss.str());
+        }
 
         delta_samples_.clear();
         ++calibration_round_;
 
         if (std::abs(avg_delta) < kConvergenceThreshDeg ||
             calibration_round_ >= kMaxRounds) {
-            std::cout << "[YawCalib] Calibration done after "
-                      << calibration_round_ << " rounds, final yaw = "
-                      << camera_yaw_deg_ << " deg" << std::endl;
+            {
+                std::ostringstream oss;
+                oss << "[YawCalib] Calibration done after "
+                    << calibration_round_ << " rounds, final yaw = "
+                    << camera_yaw_deg_ << " deg";
+                log(oss.str());
+            }
             saveYaw();
             calibration_round_ = 0;
             failure_count_ = 0;

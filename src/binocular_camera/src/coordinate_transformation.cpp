@@ -297,7 +297,7 @@ bool TransformationCalculator::calculateTransform_ONEPOINT(float voll_x, float v
         transformedData = CameraDataPoint(world_x, world_y, world_z, t_target);
         return true;
     }
-    std::cout << "无定位系统数据" << std::endl;
+    // std::cout << "无定位系统数据" << std::endl;
     return false;
 }
 
